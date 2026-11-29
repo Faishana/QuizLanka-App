@@ -703,6 +703,7 @@ export default {
       // Edit mode
       editMode: false,
       editingQuizId: null,
+      savedQuizId: null,
       loadingQuiz: false,
 
       savedDialog: false,
@@ -1044,6 +1045,9 @@ export default {
         }
 
         const quizData = response.data
+
+        this.savedQuizId = Number(id)
+
         const govSubject = quizData.government_exam_subject || null
 
         // Load basic quiz details first.
@@ -1476,28 +1480,43 @@ export default {
       try {
         let response
 
-        if (this.editMode) {
+        // Existing quiz ID
+        const quizId = this.editMode
+          ? this.editingQuizId
+          : this.savedQuizId
+
+        if (quizId) {
+          // Update existing quiz
           response = await this.$axios.$put(
-            `/admin/manual-quizzes/${this.editingQuizId}`,
+            `/admin/manual-quizzes/${quizId}`,
             payload
           )
         } else {
+          // Create a new quiz only on first save
           response = await this.$axios.$post(
             '/admin/manual-quizzes',
             payload
           )
         }
 
-        if (!response || response.success !== true) {
+        if (
+          !response ||
+          response.success !== true ||
+          !response.data ||
+          !response.data.id
+        ) {
           throw new Error(
             (response && response.message) || 'Unable to save the quiz.'
           )
         }
 
-        const savedQuiz = response.data || {}
+        const savedQuiz = response.data
+
+        // Remember the saved quiz ID
+        this.savedQuizId = savedQuiz.id
 
         this.savedSummary = {
-          id: savedQuiz.id || null,
+          id: savedQuiz.id,
           title: savedQuiz.title || payload.title,
           count: savedQuiz.total_questions || payload.questions.length
         }
@@ -1505,7 +1524,7 @@ export default {
         this.savedDialog = true
 
         this.notify(
-          this.editMode
+          quizId
             ? 'Manual quiz updated successfully.'
             : 'Manual quiz saved successfully.'
         )
@@ -1535,6 +1554,7 @@ export default {
     startNewQuiz () {
       this.savedDialog = false
       this.resetEverything(true)
+      this.savedQuizId = null
     },
 
     resetEverything (silent = false) {
@@ -1545,6 +1565,7 @@ export default {
       this.questions = []
       this.current = emptyQuestion()
       this.editingIndex = null
+      this.savedQuizId = null
 
       this.subjects = []
       this.governmentExams = []
