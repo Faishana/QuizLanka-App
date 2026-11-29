@@ -300,12 +300,19 @@
               Question image <span class="optional">Optional</span>
             </div>
 
-            <div v-if="current.image_url" class="image-preview">
-              <img :src="current.image_url" alt="Question image">
+            <div v-if="current.image_url" class="question-image-preview">
+              <img
+                :src="current.image_url"
+                alt="Question image"
+                class="question-preview-img"
+                @error="onImageError"
+              >
+
               <v-btn
                 icon
                 small
                 class="image-remove-btn"
+                :disabled="uploadingImage"
                 @click="removeImage"
               >
                 <v-icon size="20">
@@ -314,13 +321,32 @@
               </v-btn>
             </div>
 
-            <div v-else class="image-upload" @click="openImagePicker">
-              <v-icon size="30" color="#22D3EE">
+            <div
+              v-else
+              class="image-upload"
+              :class="{ 'image-upload--disabled': uploadingImage }"
+              @click="!uploadingImage && openImagePicker()"
+            >
+              <v-progress-circular
+                v-if="uploadingImage"
+                indeterminate
+                size="30"
+                width="3"
+                color="#22D3EE"
+              />
+
+              <v-icon
+                v-else
+                size="30"
+                color="#22D3EE"
+              >
                 mdi-image-plus-outline
               </v-icon>
+
               <div class="upload-title">
-                Add an image
+                {{ uploadingImage ? 'Uploading image...' : 'Add an image' }}
               </div>
+
               <div class="upload-subtitle">
                 JPG, PNG or WEBP, up to 5MB
               </div>
@@ -331,6 +357,7 @@
               type="file"
               accept="image/jpeg,image/png,image/webp"
               class="d-none"
+              :disabled="uploadingImage"
               @change="onImageSelected"
             >
 
@@ -695,6 +722,7 @@ export default {
   data () {
     return {
       saving: false,
+      uploadingImage: false,
       loadingGrades: false,
       loadingSubjects: false,
       loadingGovernmentExams: false,
@@ -1093,7 +1121,10 @@ export default {
             temp_id: `existing-${question.id}`,
             id: question.id,
             question_text: question.question_text || '',
-            image_url: question.image_url || null,
+            image_url:
+              question.image_url ||
+              question.question_image ||
+              null,
             options: optionsMap,
             correct_answer: question.correct_answer || '',
             difficulty: question.difficulty || 'medium',
@@ -1162,31 +1193,76 @@ export default {
     /* -------------------------------- Images -------------------------------- */
 
     openImagePicker () {
+      if (this.uploadingImage) { return }
+
       if (this.$refs.imageInput) {
         this.$refs.imageInput.click()
       }
     },
 
-    onImageSelected (event) {
+    async onImageSelected (event) {
       const file = event.target.files && event.target.files[0]
-      if (!file) { return }
 
+      if (!file) {
+        return
+      }
+
+      // Validate image type
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
         this.notify('Please choose a JPG, PNG or WEBP image.', 'error')
         return this.resetImageInput()
       }
 
+      // Validate image size (5MB)
       if (file.size > 5 * 1024 * 1024) {
         this.notify('Image must be 5MB or smaller.', 'error')
         return this.resetImageInput()
       }
 
-      this.revokeImage(this.current.image_url)
-      this.current.image_url = URL.createObjectURL(file)
-      this.resetImageInput()
+      const formData = new FormData()
+      formData.append('image', file)
+
+      this.uploadingImage = true
+
+      try {
+        const response = await this.$axios.$post(
+          '/admin/manual-quizzes/upload-image',
+          formData
+        )
+
+        if (
+          !response ||
+          !response.success ||
+          !response.data ||
+          !response.data.image_url
+        ) {
+          throw new Error('Invalid image upload response.')
+        }
+
+        // Save permanent R2 image URL
+        this.current.image_url = response.data.image_url
+
+        this.notify('Question image uploaded successfully.', 'success')
+      } catch (error) {
+        console.error('Question image upload error:', error)
+
+        this.handleApiError(error, 'Unable to upload question image.')
+      } finally {
+        this.uploadingImage = false
+        this.resetImageInput()
+      }
+    },
+
+    onImageError () {
+      console.error(
+        'Question image failed to load:',
+        this.current.image_url
+      )
     },
 
     removeImage () {
+      if (this.uploadingImage) { return }
+
       this.revokeImage(this.current.image_url)
       this.current.image_url = null
       this.resetImageInput()
@@ -1235,6 +1311,11 @@ export default {
     },
 
     saveQuestion () {
+      if (this.uploadingImage) {
+        this.notify('Please wait until the image upload finishes.', 'error')
+        return
+      }
+
       if (!this.validateQuestion()) { return }
 
       const question = this.current
@@ -1415,6 +1496,10 @@ export default {
         return this.fail('Finish updating the question you are editing first.')
       }
 
+      if (this.uploadingImage) {
+        return this.fail('Please wait until the image upload finishes.')
+      }
+
       if (
         this.loadingGrades ||
         this.loadingSubjects ||
@@ -1456,11 +1541,15 @@ export default {
         shuffle_questions: Boolean(this.quiz.shuffle_questions),
 
         questions: this.questions.map(question => ({
+          // Preserve existing question ID
+          ...(question.id ? { id: question.id } : {}),
+
           question_text: question.question_text,
           image_url: this.sanitizeImageUrl(question.image_url),
           correct_answer: question.correct_answer,
           difficulty: question.difficulty,
           explanation: question.explanation || null,
+
           options: {
             A: question.options.A,
             B: question.options.B,
@@ -1639,7 +1728,7 @@ export default {
 .optional { color: #64748b; font-size: 11px; font-weight: 500; margin-left: 5px; }
 
 /* =========================================================
-   IMAGE
+   IMAGE UPLOAD
 ========================================================= */
 .image-upload {
   min-height: 130px;
@@ -1654,18 +1743,44 @@ export default {
   transition: border-color 0.2s ease;
 }
 .image-upload:hover { border-color: #22d3ee; }
+.image-upload--disabled {
+  cursor: not-allowed;
+  opacity: 0.85;
+  pointer-events: none;
+}
 .upload-title { color: #e2e8f0; font-size: 14px; font-weight: 700; margin-top: 6px; }
 .upload-subtitle { color: #64748b; font-size: 11px; margin-top: 3px; }
 
-.image-preview {
+/* =========================================================
+   IMAGE PREVIEW (fixed layout)
+========================================================= */
+.question-image-preview {
   position: relative;
-  max-width: 520px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #0f172a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  width: auto;
+  min-width: 200px;
+  max-height: 280px;
+  margin-top: 8px;
+  padding: 8px;
+  background: #111827;
   border: 1px solid #334155;
+  border-radius: 10px;
+  overflow: hidden;
 }
-.image-preview img { display: block; width: 100%; max-height: 300px; object-fit: contain; }
+
+.question-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
 .image-remove-btn {
   position: absolute;
   top: 8px;
@@ -1896,5 +2011,7 @@ export default {
 @media (max-width: 600px) {
   .segment { min-width: 0; flex: 1; padding: 8px 10px; }
   .segmented { display: flex; }
+  .question-image-preview { min-width: 0; width: 100%; }
+  .question-preview-img { max-height: 220px; }
 }
 </style>
