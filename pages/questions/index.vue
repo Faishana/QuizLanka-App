@@ -11,7 +11,7 @@
     </div>
 
     <v-card class="panel-card" flat>
-      <!-- Status tabs: the main way to move through the review workflow -->
+      <!-- Status tabs -->
       <v-tabs
         v-model="statusTab"
         background-color="transparent"
@@ -23,7 +23,7 @@
         </v-tab>
       </v-tabs>
 
-      <!-- One compact filter row -->
+      <!-- Filter row -->
       <div class="filter-bar">
         <v-text-field
           v-model="search"
@@ -36,6 +36,7 @@
           hide-details
           @input="onSearchInput"
         />
+
         <v-select
           v-model="filters.grade_id"
           class="dark-field filter-select"
@@ -47,9 +48,41 @@
           outlined
           clearable
           hide-details
+          @change="onGradeChange"
+        />
+
+        <v-select
+          v-if="isGovGrade"
+          v-model="filters.government_exam_id"
+          class="dark-field filter-select"
+          :items="governmentExams"
+          item-text="name"
+          item-value="id"
+          label="Government Exam"
+          dense
+          outlined
+          clearable
+          hide-details
+          @change="onGovernmentExamChange"
+        />
+
+        <v-select
+          v-if="isGovGrade && filters.government_exam_id"
+          v-model="filters.government_exam_subject_id"
+          class="dark-field filter-select"
+          :items="governmentExamSubjects"
+          item-text="name"
+          item-value="id"
+          label="Government Exam Subject"
+          dense
+          outlined
+          clearable
+          hide-details
           @change="applyFilters"
         />
+
         <v-select
+          v-else-if="filters.grade_id && !isGovGrade"
           v-model="filters.subject_id"
           class="dark-field filter-select"
           :items="subjects"
@@ -60,8 +93,10 @@
           outlined
           clearable
           hide-details
+          :loading="loadingSubjects"
           @change="applyFilters"
         />
+
         <v-select
           v-model="filters.medium"
           class="dark-field filter-select"
@@ -108,7 +143,7 @@
         </v-tooltip>
       </div>
 
-      <!-- Table: no horizontal scrolling, click a row to open details -->
+      <!-- Table -->
       <v-data-table
         :headers="headers"
         :items="questions"
@@ -135,8 +170,8 @@
 
         <template #item.grade_subject="{ item }">
           <div class="grade-subject">
-            <span class="grade-name">{{ item.grade?.name || 'N/A' }}</span>
-            <span class="subject-name">{{ item.subject?.name || 'N/A' }}</span>
+            <span class="grade-name">{{ item.grade?.name || item.government_exam_subject?.government_exam?.name || 'N/A' }}</span>
+            <span class="subject-name">{{ item.subject?.name || item.government_exam_subject?.name || 'N/A' }}</span>
           </div>
         </template>
 
@@ -159,9 +194,18 @@
 
         <template #item.actions="{ item }">
           <div class="row-actions">
+            <!-- ONE-CLICK APPROVE: no dialog, no prompt -->
             <v-tooltip v-if="item.review_status !== 'approved'" bottom>
               <template #activator="{ on }">
-                <v-btn icon small class="act-approve" v-on="on" @click.stop="openApproveDialog(item)">
+                <v-btn
+                  icon
+                  small
+                  class="act-approve"
+                  :loading="approvingId === item.id"
+                  :disabled="approvingId === item.id"
+                  v-on="on"
+                  @click.stop="approveQuestion(item)"
+                >
                   <v-icon small>
                     mdi-check
                   </v-icon>
@@ -247,7 +291,7 @@
       </v-data-table>
     </v-card>
 
-    <!-- Detail drawer: read the whole question and act on it in one place -->
+    <!-- Detail drawer -->
     <v-navigation-drawer
       v-model="detailDrawer"
       right
@@ -275,9 +319,9 @@
 
         <div class="drawer-body">
           <div class="drawer-meta">
-            {{ detail.grade?.name || 'N/A' }}
+            {{ detail.grade?.name || detail.government_exam_subject?.government_exam?.name || 'N/A' }}
             <span class="sep">/</span>
-            {{ detail.subject?.name || 'N/A' }}
+            {{ detail.subject?.name || detail.government_exam_subject?.name || 'N/A' }}
             <span class="sep">/</span>
             {{ getMediumLabel(detail.quiz_language) }}
             <span class="sep">/</span>
@@ -325,10 +369,13 @@
         </div>
 
         <div class="drawer-footer">
+          <!-- ONE-CLICK APPROVE from drawer too -->
           <v-btn
             v-if="detail.review_status !== 'approved'"
             class="approve-confirm-btn"
-            @click="openApproveDialog(detail)"
+            :loading="approvingId === detail.id"
+            :disabled="approvingId === detail.id"
+            @click="approveQuestion(detail)"
           >
             <v-icon small left>
               mdi-check
@@ -486,29 +533,6 @@
       </v-card>
     </v-dialog>
 
-    <!-- Approve -->
-    <v-dialog v-model="approveDialog" max-width="520">
-      <v-card class="dialog-card">
-        <v-card-title class="dialog-title">
-          Approve question
-        </v-card-title>
-        <v-card-text class="dialog-body">
-          <strong class="delete-preview">"{{ truncateText(approveTarget && approveTarget.question_text, 140) }}"</strong>
-          <br><br>
-          Students will be able to see this question once it's approved.
-        </v-card-text>
-        <v-card-actions class="dialog-actions">
-          <v-spacer />
-          <v-btn text class="cancel-btn" @click="approveDialog = false">
-            Cancel
-          </v-btn>
-          <v-btn class="approve-confirm-btn" :loading="processingReview" @click="confirmApprove">
-            Approve
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-
     <!-- Reject -->
     <v-dialog v-model="rejectDialog" max-width="560">
       <v-card class="dialog-card">
@@ -572,13 +596,13 @@ export default {
       saving: false,
       deleting: false,
       processingReview: false,
+      approvingId: null, // <-- per-row approve loading
       requestId: 0,
 
       questions: [],
       search: '',
       searchTimeout: null,
 
-      // Status tabs (replace the Review Status dropdown)
       statusTab: 0,
       statusTabs: [
         { label: 'All', value: null },
@@ -590,6 +614,8 @@ export default {
       filters: {
         grade_id: null,
         subject_id: null,
+        government_exam_id: null,
+        government_exam_subject_id: null,
         medium: null,
         difficulty: null,
         review_status: null
@@ -597,17 +623,23 @@ export default {
 
       grades: [],
       subjects: [],
+      governmentExams: [],
+      governmentExamSubjects: [],
+
+      loadingSubjects: false,
+      loadingGovernmentExams: false,
+      loadingGovernmentSubjects: false,
 
       totalQuestions: 0,
+
       tableOptions: {
         page: 1,
         itemsPerPage: 20,
         sortBy: ['id'],
-        sortDesc: [false]
+        sortDesc: [true]
       },
       previousOptions: {},
 
-      // Detail drawer
       detailDrawer: false,
       detailLoading: false,
       detail: null,
@@ -616,10 +648,8 @@ export default {
       deleteDialog: false,
       questionToDelete: null,
 
-      approveDialog: false,
       rejectDialog: false,
       submitForReviewDialog: false,
-      approveTarget: null,
       rejectTarget: null,
       submitTarget: null,
       rejectReason: '',
@@ -658,10 +688,24 @@ export default {
   },
 
   computed: {
+    isGovGrade () {
+      return this.isGovernmentGrade(this.filters.grade_id)
+    },
+
     hasActiveFilters () {
       const f = this.filters
-      return !!(f.grade_id || f.subject_id || f.medium || f.difficulty || f.review_status || (this.search && this.search.trim()))
+      return !!(
+        f.grade_id ||
+        f.subject_id ||
+        f.government_exam_id ||
+        f.government_exam_subject_id ||
+        f.medium ||
+        f.difficulty ||
+        f.review_status ||
+        (this.search && this.search.trim())
+      )
     },
+
     sortedDetailOptions () {
       if (!this.detail || !this.detail.options) { return [] }
       return [...this.detail.options].sort((a, b) => a.option_key.localeCompare(b.option_key))
@@ -671,8 +715,13 @@ export default {
   watch: {
     tableOptions: {
       handler (newOptions) {
-        if (JSON.stringify(newOptions) !== JSON.stringify(this.previousOptions)) {
-          this.previousOptions = { ...newOptions }
+        if (
+          JSON.stringify(newOptions) !==
+          JSON.stringify(this.previousOptions)
+        ) {
+          this.previousOptions = JSON.parse(
+            JSON.stringify(newOptions)
+          )
           this.loadQuestions()
         }
       },
@@ -694,43 +743,158 @@ export default {
       }
     },
 
+    /* ======================= LOOKUP DATA ======================= */
+
     async loadLookupData () {
       try {
-        const [g, s] = await Promise.all([
-          this.$axios.get('/public/grades'),
-          this.$axios.get('/public/subjects')
-        ])
-        if (g.data.success) { this.grades = g.data.data || [] }
-        if (s.data.success) { this.subjects = s.data.data || [] }
+        const response = await this.$axios.get('/public/grades')
+        if (response.data.success) {
+          this.grades = response.data.data || []
+        }
       } catch (error) {
-        console.error('Failed to load lookup data:', error)
-        this.notify('error', 'Failed to load grades and subjects')
+        console.error('Failed to load grades:', error)
+        this.notify('error', 'Failed to load grades')
       }
     },
+
+    isGovernmentGrade (gradeId) {
+      if (!gradeId) { return false }
+      const grade = this.grades.find(
+        item => Number(item.id) === Number(gradeId)
+      )
+      if (!grade) { return false }
+      const category = String(grade.category || '').toLowerCase().trim()
+      const slug = String(grade.slug || '').toLowerCase().trim()
+      return [
+        'government exam',
+        'government_exam',
+        'government exams',
+        'gov'
+      ].includes(category) || slug === 'gov'
+    },
+
+    async onGradeChange (gradeId) {
+      this.filters.subject_id = null
+      this.filters.government_exam_id = null
+      this.filters.government_exam_subject_id = null
+      this.subjects = []
+      this.governmentExams = []
+      this.governmentExamSubjects = []
+
+      if (!gradeId) {
+        this.applyFilters()
+        return
+      }
+
+      if (this.isGovernmentGrade(gradeId)) {
+        await this.loadGovernmentExams()
+      } else {
+        await this.loadSubjects(gradeId)
+      }
+
+      this.applyFilters()
+    },
+
+    async loadSubjects (gradeId) {
+      if (!gradeId) { this.subjects = []; return }
+      this.loadingSubjects = true
+      try {
+        const response = await this.$axios.get('/public/subjects', {
+          params: { grade_id: gradeId }
+        })
+        this.subjects = response.data.success ? (response.data.data || []) : []
+      } catch (error) {
+        console.error('Load subjects error:', error)
+        this.subjects = []
+        this.notify('error', 'Unable to load subjects')
+      } finally {
+        this.loadingSubjects = false
+      }
+    },
+
+    async loadGovernmentExams () {
+      this.loadingGovernmentExams = true
+      try {
+        const response = await this.$axios.get('/admin/government-exams', {
+          params: { is_active: 1, per_page: 100 }
+        })
+        this.governmentExams = response.data?.data?.data || []
+      } catch (error) {
+        console.error('Load government exams error:', error)
+        this.governmentExams = []
+        this.notify('error', 'Unable to load government exams')
+      } finally {
+        this.loadingGovernmentExams = false
+      }
+    },
+
+    async onGovernmentExamChange (examId) {
+      this.filters.government_exam_subject_id = null
+      this.governmentExamSubjects = []
+      if (examId) {
+        await this.loadGovernmentExamSubjects(examId)
+      }
+      this.applyFilters()
+    },
+
+    async loadGovernmentExamSubjects (examId) {
+      if (!examId) { this.governmentExamSubjects = []; return }
+      this.loadingGovernmentSubjects = true
+      try {
+        const response = await this.$axios.get('/admin/government-exam-subjects', {
+          params: { government_exam_id: examId, is_active: 1, per_page: 100 }
+        })
+        this.governmentExamSubjects = response.data?.data?.data || []
+      } catch (error) {
+        console.error('Load government exam subjects error:', error)
+        this.governmentExamSubjects = []
+        this.notify('error', 'Unable to load government exam subjects')
+      } finally {
+        this.loadingGovernmentSubjects = false
+      }
+    },
+
+    /* ======================= LOAD QUESTIONS ======================= */
 
     async loadQuestions () {
       const myRequest = ++this.requestId
       this.loading = true
 
       try {
+        const options = this.tableOptions || {}
+        const sortBy = Array.isArray(options.sortBy)
+          ? options.sortBy[0]
+          : options.sortBy
+        const sortDesc = Array.isArray(options.sortDesc)
+          ? options.sortDesc[0]
+          : options.sortDesc
+
         const params = {
-          page: this.tableOptions.page || 1,
-          per_page: this.tableOptions.itemsPerPage || 20
+          page: options.page || 1,
+          per_page: options.itemsPerPage || 20,
+          sort_by: sortBy || 'id',
+          sort_order: sortDesc ? 'desc' : 'asc',
+          search: (this.search || '').trim() || undefined
         }
 
-        if (this.tableOptions.sortBy && this.tableOptions.sortBy.length > 0) {
-          params.sort_by = this.tableOptions.sortBy[0]
-          params.sort_order = this.tableOptions.sortDesc[0] ? 'desc' : 'asc'
+        if (this.isGovGrade) {
+          if (this.filters.government_exam_id) {
+            params.government_exam_id = this.filters.government_exam_id
+          }
+          if (this.filters.government_exam_subject_id) {
+            params.government_exam_subject_id = this.filters.government_exam_subject_id
+          }
+        } else {
+          if (this.filters.grade_id) { params.grade_id = this.filters.grade_id }
+          if (this.filters.subject_id) { params.subject_id = this.filters.subject_id }
         }
-        if (this.search && this.search.trim()) { params.search = this.search.trim() }
 
-        Object.keys(this.filters).forEach((key) => {
-          if (this.filters[key]) { params[key] = this.filters[key] }
-        })
+        if (this.filters.medium) { params.medium = this.filters.medium }
+        if (this.filters.difficulty) { params.difficulty = this.filters.difficulty }
+        if (this.filters.review_status) { params.review_status = this.filters.review_status }
 
         const response = await this.$axios.get('/admin/questions', { params })
 
-        // Ignore out-of-date responses
         if (myRequest !== this.requestId) { return }
 
         if (response.data.success) {
@@ -744,20 +908,86 @@ export default {
       } catch (error) {
         if (myRequest !== this.requestId) { return }
         console.error('Failed to load questions:', error)
-        this.notify('error', 'Failed to load questions')
+        this.notify(
+          'error',
+          error.response?.data?.message || 'Failed to load questions'
+        )
         this.questions = []
         this.totalQuestions = 0
       } finally {
-        if (myRequest === this.requestId) { this.loading = false }
+        if (myRequest === this.requestId) {
+          this.loading = false
+        }
       }
     },
+
+    /* ======================= APPROVE (ONE-CLICK) ======================= */
+
+    async approveQuestion (question) {
+      // Guard: don't fire twice, don't re-approve
+      if (!question || !question.id) { return }
+      if (question.review_status === 'approved') { return }
+      if (this.approvingId === question.id) { return }
+
+      this.approvingId = question.id
+
+      // Optimistically flip the row in the list (instant feedback)
+      const rowInList = this.questions.find(q => q.id === question.id)
+      const previousStatus = rowInList ? rowInList.review_status : null
+      if (rowInList) {
+        rowInList.review_status = 'approved'
+      }
+
+      try {
+        const response = await this.$axios.post(
+          `/admin/questions/${question.id}/approve`
+        )
+
+        if (!response.data.success) {
+          throw new Error(response.data.message || 'Approval failed')
+        }
+
+        this.notify(
+          'success',
+          response.data.message || 'Question approved successfully'
+        )
+
+        // Sync detail drawer if it's showing this question
+        if (this.detail && this.detail.id === question.id) {
+          this.detail.review_status = 'approved'
+        }
+
+        // If currently filtered to a non-approved tab, remove from list smoothly
+        const currentTabStatus = this.filters.review_status
+        if (currentTabStatus && currentTabStatus !== 'approved') {
+          this.questions = this.questions.filter(q => q.id !== question.id)
+          this.totalQuestions = Math.max(0, this.totalQuestions - 1)
+        } else {
+          // Otherwise refresh quietly to keep counts/pagination accurate
+          await this.loadQuestions()
+        }
+      } catch (error) {
+        // Rollback optimistic change
+        if (rowInList && previousStatus !== null) {
+          rowInList.review_status = previousStatus
+        }
+        console.error('Failed to approve question:', error)
+        this.notify(
+          'error',
+          error.response?.data?.message || 'Failed to approve question'
+        )
+      } finally {
+        this.approvingId = null
+      }
+    },
+
+    /* ======================= FILTER HELPERS ======================= */
 
     onSearchInput () {
       clearTimeout(this.searchTimeout)
       this.searchTimeout = setTimeout(() => this.applyFilters(), 500)
     },
 
-    // Go to page 1; if already there, reload directly (otherwise the watcher reloads)
     applyFilters () {
       if (this.tableOptions.page !== 1) {
         this.tableOptions.page = 1
@@ -772,19 +1002,26 @@ export default {
     },
 
     clearFilters () {
+      clearTimeout(this.searchTimeout)
       this.filters = {
         grade_id: null,
         subject_id: null,
+        government_exam_id: null,
+        government_exam_subject_id: null,
         medium: null,
         difficulty: null,
         review_status: null
       }
       this.search = ''
       this.statusTab = 0
+      this.subjects = []
+      this.governmentExams = []
+      this.governmentExamSubjects = []
+      this.tableOptions.page = 1
       this.applyFilters()
     },
 
-    /* ----------------------------- Detail drawer ---------------------------- */
+    /* ======================= DETAIL ======================= */
 
     async openDetail (row) {
       this.detail = null
@@ -810,13 +1047,12 @@ export default {
       }
     },
 
-    /* --------------------------------- Edit --------------------------------- */
+    /* ======================= EDIT ======================= */
 
     async editQuestion (question) {
       try {
         this.loading = true
         const response = await this.$axios.get(`/admin/questions/${question.id}`)
-
         if (!response.data.success) { throw new Error('Failed') }
 
         const q = response.data.data
@@ -827,7 +1063,9 @@ export default {
           medium: q.quiz_language || 'si',
           difficulty: q.difficulty || 'medium',
           explanation: q.explanation || '',
-          options: (q.options || []).slice().sort((a, b) => a.option_key.localeCompare(b.option_key))
+          options: (q.options || [])
+            .slice()
+            .sort((a, b) => a.option_key.localeCompare(b.option_key))
         }
         this.editDialog = true
       } catch (error) {
@@ -841,9 +1079,15 @@ export default {
     async updateQuestion () {
       const f = this.editForm
 
-      if (!f.question_text || !f.question_text.trim()) { return this.notify('error', 'Question text is required') }
-      if (!f.correct_answer) { return this.notify('error', 'Correct answer is required') }
-      if (f.options.length === 0) { return this.notify('error', 'Options are required') }
+      if (!f.question_text || !f.question_text.trim()) {
+        return this.notify('error', 'Question text is required')
+      }
+      if (!f.correct_answer) {
+        return this.notify('error', 'Correct answer is required')
+      }
+      if (f.options.length === 0) {
+        return this.notify('error', 'Options are required')
+      }
       if (f.options.some(o => !o.option_text || !o.option_text.trim())) {
         return this.notify('error', 'All options must have text')
       }
@@ -884,7 +1128,10 @@ export default {
       try {
         await this.$axios.post(`/admin/questions/${questionId}/submit-for-review`)
       } catch (error) {
-        console.warn('Auto submit-for-review after edit failed:', error?.response?.data?.message || error.message)
+        console.warn(
+          'Auto submit-for-review after edit failed:',
+          error?.response?.data?.message || error.message
+        )
       }
     },
 
@@ -901,7 +1148,7 @@ export default {
       }
     },
 
-    /* -------------------------------- Delete -------------------------------- */
+    /* ======================= DELETE ======================= */
 
     deleteQuestion (question) {
       this.questionToDelete = question
@@ -928,37 +1175,12 @@ export default {
       }
     },
 
-    /* ----------------------------- Review workflow ----------------------------- */
+    /* ======================= REVIEW WORKFLOW ======================= */
 
     async afterReviewAction (targetId) {
       await this.loadQuestions()
       if (this.detailDrawer && this.detail && this.detail.id === targetId) {
         await this.fetchDetail(targetId)
-      }
-    },
-
-    openApproveDialog (question) {
-      this.approveTarget = question
-      this.approveDialog = true
-    },
-
-    async confirmApprove () {
-      if (!this.approveTarget) { return }
-      const id = this.approveTarget.id
-      this.processingReview = true
-      try {
-        const response = await this.$axios.post(`/admin/questions/${id}/approve`)
-        if (!response.data.success) { throw new Error('Failed') }
-
-        this.notify('success', response.data.message || 'Question approved')
-        this.approveDialog = false
-        this.approveTarget = null
-        await this.afterReviewAction(id)
-      } catch (error) {
-        console.error('Failed to approve question:', error)
-        this.notify('error', error.response?.data?.message || 'Failed to approve question')
-      } finally {
-        this.processingReview = false
       }
     },
 
@@ -978,12 +1200,17 @@ export default {
       if (!this.rejectTarget) { return }
 
       const reason = (this.rejectReason || '').trim()
-      if (!reason) { return this.notify('error', 'Add a reason so the author knows what to fix') }
+      if (!reason) {
+        return this.notify('error', 'Add a reason so the author knows what to fix')
+      }
 
       const id = this.rejectTarget.id
       this.processingReview = true
       try {
-        const response = await this.$axios.post(`/admin/questions/${id}/reject`, { rejection_reason: reason })
+        const response = await this.$axios.post(
+          `/admin/questions/${id}/reject`,
+          { rejection_reason: reason }
+        )
         if (!response.data.success) { throw new Error('Failed') }
 
         this.notify('success', response.data.message || 'Question rejected')
@@ -1022,7 +1249,7 @@ export default {
       }
     },
 
-    /* --------------------------------- Helpers --------------------------------- */
+    /* ======================= HELPERS ======================= */
 
     getMediumLabel (value) {
       const m = this.mediumOptions.find(o => o.value === value)
@@ -1052,7 +1279,11 @@ export default {
     },
 
     getReviewStatusLabel (status) {
-      const labels = { pending_review: 'Pending review', approved: 'Approved', rejected: 'Rejected' }
+      const labels = {
+        pending_review: 'Pending review',
+        approved: 'Approved',
+        rejected: 'Rejected'
+      }
       return labels[status] || status || 'Draft'
     },
 
@@ -1076,11 +1307,7 @@ export default {
   font-size: 24px;
   margin: 0;
 }
-.page-subtitle {
-  color: #94A3B8;
-  font-size: 13.5px;
-  margin: 4px 0 0;
-}
+.page-subtitle { color: #94A3B8; font-size: 13.5px; margin: 4px 0 0; }
 
 .panel-card {
   background: rgba(17, 25, 45, 0.72) !important;
@@ -1089,7 +1316,6 @@ export default {
   overflow: hidden;
 }
 
-/* status tabs */
 .status-tabs {
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
   padding: 0 12px;
@@ -1101,14 +1327,9 @@ export default {
   font-size: 14px;
   color: #94A3B8 !important;
 }
-.status-tabs ::v-deep .v-tab--active {
-  color: #22D3EE !important;
-}
-.status-tabs ::v-deep .v-tabs-slider {
-  background: #22D3EE;
-}
+.status-tabs ::v-deep .v-tab--active { color: #22D3EE !important; }
+.status-tabs ::v-deep .v-tabs-slider { background: #22D3EE; }
 
-/* filter bar */
 .filter-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1121,7 +1342,6 @@ export default {
 .clear-btn { color: #22D3EE !important; text-transform: none; font-weight: 600; }
 .refresh-btn { color: #22D3EE !important; }
 
-/* form fields */
 .dark-field ::v-deep .v-input__control .v-input__slot {
   background: rgba(255, 255, 255, 0.03) !important;
   border-radius: 8px;
@@ -1134,7 +1354,6 @@ export default {
 .dark-field.v-input--is-focused ::v-deep fieldset { border-color: #22D3EE !important; }
 .dark-field ::v-deep .v-icon { color: #64748B !important; }
 
-/* data table */
 .dark-table { background: transparent !important; }
 .dark-table ::v-deep table { background: transparent; table-layout: auto; }
 .dark-table ::v-deep th {
@@ -1162,7 +1381,6 @@ export default {
 .dark-table ::v-deep .v-data-footer__icons-before .v-icon,
 .dark-table ::v-deep .v-data-footer__icons-after .v-icon { color: #94A3B8 !important; }
 
-/* cells */
 .question-cell { max-width: 520px; min-width: 220px; }
 .question-text {
   display: -webkit-box;
@@ -1193,13 +1411,11 @@ export default {
 
 .empty-text { color: #64748B; }
 
-/* chips */
 .chip-neutral { background: rgba(148, 163, 184, 0.14) !important; color: #E2E8F0 !important; }
 .chip-green { background: rgba(52, 211, 153, 0.16) !important; color: #34D399 !important; }
 .chip-amber { background: rgba(245, 158, 11, 0.16) !important; color: #F59E0B !important; }
 .chip-red { background: rgba(248, 113, 113, 0.16) !important; color: #F87171 !important; }
 
-/* row actions: 3 compact icons instead of 5 wide buttons */
 .row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 2px; }
 .act-approve { color: #34D399 !important; }
 .act-edit { color: #F59E0B !important; }
@@ -1208,7 +1424,6 @@ export default {
 .menu-list { background: #0F1729 !important; border: 1px solid rgba(148, 163, 184, 0.16); }
 .menu-list ::v-deep .v-list-item__title { color: #E2E8F0; font-size: 13.5px; }
 
-/* detail drawer */
 .detail-drawer { background: #0F1729 !important; border-left: 1px solid rgba(148, 163, 184, 0.16); }
 .drawer-inner { display: flex; flex-direction: column; height: 100%; }
 .drawer-head {
@@ -1265,9 +1480,13 @@ export default {
   padding: 14px 20px;
   border-top: 1px solid rgba(148, 163, 184, 0.12);
 }
-.reject-outline-btn { color: #F87171 !important; border-color: rgba(248, 113, 113, 0.5) !important; text-transform: none; font-weight: 600; }
+.reject-outline-btn {
+  color: #F87171 !important;
+  border-color: rgba(248, 113, 113, 0.5) !important;
+  text-transform: none;
+  font-weight: 600;
+}
 
-/* dialogs */
 .dialog-card { background: #0F1729 !important; border: 1px solid rgba(148, 163, 184, 0.16); }
 .dialog-title { color: #F1F5F9; font-family: 'Sora', 'Poppins', sans-serif; font-weight: 700; }
 .dialog-title--danger { color: #F87171; }
@@ -1279,9 +1498,34 @@ export default {
 .hint-text { color: #94A3B8; font-size: 12.5px; margin: 4px 0 0; }
 .dialog-actions { border-top: 1px solid rgba(148, 163, 184, 0.1); padding-top: 12px; }
 .cancel-btn { color: #94A3B8 !important; text-transform: none; }
-.save-btn { background: linear-gradient(90deg, #22D3EE, #6366F1) !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
-.delete-confirm-btn { background: #F87171 !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
-.approve-confirm-btn { background: #34D399 !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
-.reject-confirm-btn { background: #F87171 !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
-.submit-confirm-btn { background: #22D3EE !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
+.save-btn {
+  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  text-transform: none;
+}
+.delete-confirm-btn {
+  background: #F87171 !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  text-transform: none;
+}
+.approve-confirm-btn {
+  background: #34D399 !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  text-transform: none;
+}
+.reject-confirm-btn {
+  background: #F87171 !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  text-transform: none;
+}
+.submit-confirm-btn {
+  background: #22D3EE !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  text-transform: none;
+}
 </style>

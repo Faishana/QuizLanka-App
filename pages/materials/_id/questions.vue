@@ -155,11 +155,14 @@
             </v-icon>
             Reject
           </v-btn>
+          <!-- One-click Approve (no confirmation dialog) -->
           <v-btn
             v-if="question.review_status !== 'approved'"
             small
             class="approve-confirm-btn"
-            @click="openApproveDialog(question)"
+            :loading="processing && approveTarget && approveTarget.id === question.id"
+            :disabled="processing"
+            @click="confirmApprove(question)"
           >
             <v-icon small left>
               mdi-check
@@ -169,29 +172,6 @@
         </div>
       </v-card>
     </template>
-
-    <!-- Approve -->
-    <v-dialog v-model="approveDialog" max-width="520">
-      <v-card class="dialog-card">
-        <v-card-title class="dialog-title">
-          Approve question
-        </v-card-title>
-        <v-card-text class="dialog-body">
-          <strong class="preview">"{{ truncate(approveTarget && approveTarget.question_text, 140) }}"</strong>
-          <br><br>
-          Students will be able to see this question once it's approved.
-        </v-card-text>
-        <v-card-actions class="dialog-actions">
-          <v-spacer />
-          <v-btn text class="cancel-btn" @click="approveDialog = false">
-            Cancel
-          </v-btn>
-          <v-btn class="approve-confirm-btn" :loading="processing" @click="confirmApprove">
-            Approve
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
 
     <!-- Reject -->
     <v-dialog v-model="rejectDialog" max-width="560">
@@ -342,6 +322,27 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <!-- Non-blocking notification snackbar -->
+    <v-snackbar
+      v-model="snackbar"
+      :color="snackbarColor"
+      timeout="3000"
+      top
+      right
+    >
+      {{ snackbarMessage }}
+
+      <template v-slot:action="{ attrs }">
+        <v-btn
+          text
+          v-bind="attrs"
+          @click="snackbar = false"
+        >
+          Close
+        </v-btn>
+      </template>
+    </v-snackbar>
   </div>
 </template>
 
@@ -373,6 +374,11 @@ export default {
       rejectTarget: null,
       submitTarget: null,
       rejectReason: '',
+
+      // Snackbar state (replaces blocking alert())
+      snackbar: false,
+      snackbarMessage: '',
+      snackbarColor: 'success',
 
       editForm: {
         id: null,
@@ -411,11 +417,9 @@ export default {
 
   methods: {
     notify (type, message) {
-      if (this.$toast) {
-        this.$toast[type](message)
-      } else {
-        alert(message)
-      }
+      this.snackbarMessage = message
+      this.snackbarColor = type === 'error' ? 'error' : 'success'
+      this.snackbar = true
     },
 
     async loadQuestions (silent = false) {
@@ -440,29 +444,40 @@ export default {
     },
 
     /* ------------------------------ Review workflow ------------------------------ */
-    /* Uses the same endpoints as the Questions Management page. */
+    /* Approve is now one-click: no dialog, no alert. */
 
-    openApproveDialog (question) {
-      this.approveTarget = question
-      this.approveDialog = true
-    },
+    async confirmApprove (question) {
+      if (!question || this.processing) {
+        return
+      }
 
-    async confirmApprove () {
-      if (!this.approveTarget) { return }
       this.processing = true
-      try {
-        const response = await this.$axios.post(`/admin/questions/${this.approveTarget.id}/approve`)
-        if (!response.data.success) { throw new Error('Failed') }
+      this.approveTarget = question
 
-        this.notify('success', response.data.message || 'Question approved')
-        this.approveDialog = false
-        this.approveTarget = null
+      try {
+        const response = await this.$axios.post(
+          `/admin/questions/${question.id}/approve`
+        )
+
+        if (!response.data.success) {
+          throw new Error('Failed to approve question')
+        }
+
+        this.notify(
+          'success',
+          response.data.message || 'Question approved successfully'
+        )
+
         await this.loadQuestions(true)
       } catch (error) {
         console.error('Failed to approve question:', error)
-        this.notify('error', error.response?.data?.message || 'Failed to approve question')
+        this.notify(
+          'error',
+          error.response?.data?.message || 'Failed to approve question'
+        )
       } finally {
         this.processing = false
+        this.approveTarget = null
       }
     },
 
