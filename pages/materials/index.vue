@@ -1016,13 +1016,26 @@ export default {
       return labels[status] || status
     },
 
-    getTypeClass (type) {
-      return type === 'lesson' ? 'chip-cyan' : 'chip-amber'
+    getTypeLabel (type) {
+      const normalized = String(type || '').trim().toLowerCase()
+
+      if (normalized === 'lesson') {
+        return '📘 Lesson'
+      }
+
+      if (normalized === 'past_paper') {
+        return '📄 Past Paper'
+      }
+
+      return 'Unknown'
     },
 
-    getTypeLabel (type) {
-      return type === 'lesson' ? '📘 Lesson' : '📄 Past Paper'
+    getTypeClass (type) {
+      const normalized = String(type || '').trim().toLowerCase()
+
+      return normalized === 'lesson' ? 'chip-cyan' : 'chip-amber'
     }
+
   }
 }
 </script>
