@@ -427,12 +427,13 @@
           <div class="question-image-section">
             <!-- Image Preview -->
             <div
-              v-if="currentQuestion.image_url"
+              v-if="currentQuestion.image_preview_url || currentQuestion.image_url"
               class="question-image-preview"
             >
               <img
-                :src="currentQuestion.image_url"
+                :src="currentQuestion.image_preview_url || currentQuestion.image_url"
                 alt="Question image"
+                @error="handleImagePreviewError"
               >
 
               <div class="image-preview-actions">
@@ -881,6 +882,7 @@ export default {
       currentQuestion: {
         question_text: '',
         image_url: null,
+        image_preview_url: null,
         options: {
           A: '',
           B: '',
@@ -1274,7 +1276,12 @@ export default {
           id: question.id,
           question_number: question.question_number,
           question_text: question.question_text,
+
+          // Original R2 URL - used when saving to database
           image_url: question.image_url || null,
+
+          // Temporary signed URL - used only for Admin preview
+          image_preview_url: question.admin_preview_url || null,
 
           options: {
             A: this.getOptionText(question, 'A'),
@@ -1365,7 +1372,6 @@ export default {
 
       try {
         const formData = new FormData()
-
         formData.append('image', file)
 
         const response = await this.$axios.post(
@@ -1381,15 +1387,30 @@ export default {
         const data = response.data
 
         if (!data.success) {
+          throw new Error(data.message || 'Image upload failed.')
+        }
+
+        const imageUrl = data.data?.image_url || null
+        const previewUrl = data.data?.admin_preview_url || null
+
+        if (!imageUrl) {
           throw new Error(
-            data.message || 'Image upload failed.'
+            'Image uploaded, but image URL was not returned.'
           )
         }
 
-        this.currentQuestion.image_url = data.data.image_url
+        // Original R2 URL - keep for database and Student App
+        this.currentQuestion.image_url = imageUrl
+
+        // Temporary signed URL - Admin preview only
+        this.currentQuestion.image_preview_url = previewUrl || imageUrl
+
+        console.log('Original R2 URL:', imageUrl)
+        console.log('Admin Preview URL:', previewUrl)
 
         this.showSuccess('Question image uploaded successfully.')
       } catch (error) {
+        console.error('Image Upload Error:', error)
         this.handleApiError(error, 'Unable to upload question image.')
       } finally {
         this.uploadingImage = false
@@ -1397,11 +1418,19 @@ export default {
       }
     },
 
+    handleImagePreviewError (event) {
+      console.error(
+        'Question image failed to load:',
+        event.target.src
+      )
+    },
+
     // =====================================================
     // REMOVE QUESTION IMAGE
     // =====================================================
     removeQuestionImage () {
       this.currentQuestion.image_url = null
+      this.currentQuestion.image_preview_url = null
       this.resetImageInput()
     },
 
@@ -1540,6 +1569,8 @@ export default {
 
         image_url: this.currentQuestion.image_url || null,
 
+        image_preview_url: this.currentQuestion.image_preview_url || null,
+
         options: {
           A: this.currentQuestion.options.A.trim(),
           B: this.currentQuestion.options.B.trim(),
@@ -1567,6 +1598,7 @@ export default {
         question_text: question.question_text,
 
         image_url: question.image_url || null,
+        image_preview_url: question.image_preview_url || null,
 
         options: {
           A: question.options.A || '',
@@ -1748,6 +1780,7 @@ export default {
 
             question_text: question.question_text.trim(),
 
+            // Original R2 URL only — never send admin_preview_url
             image_url: question.image_url || null,
 
             correct_answer: question.correct_answer,
@@ -1815,6 +1848,7 @@ export default {
       this.currentQuestion = {
         question_text: '',
         image_url: null,
+        image_preview_url: null,
 
         options: {
           A: '',

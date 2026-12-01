@@ -300,9 +300,15 @@
               Question image <span class="optional">Optional</span>
             </div>
 
-            <div v-if="current.image_url" class="question-image-preview">
+            <!-- =========================
+                 IMAGE PREVIEW (uses preview URL)
+            ========================== -->
+            <div
+              v-if="current.image_preview_url || current.image_url"
+              class="question-image-preview"
+            >
               <img
-                :src="current.image_url"
+                :src="current.image_preview_url || current.image_url"
                 alt="Question image"
                 class="question-preview-img"
                 @error="onImageError"
@@ -695,6 +701,7 @@
 const emptyQuestion = () => ({
   question_text: '',
   image_url: null,
+  image_preview_url: null,
   options: { A: '', B: '', C: '', D: '' },
   correct_answer: '',
   difficulty: 'medium',
@@ -1120,11 +1127,23 @@ export default {
           return {
             temp_id: `existing-${question.id}`,
             id: question.id,
+
             question_text: question.question_text || '',
+
+            // Database image URL / permanent image reference
             image_url:
               question.image_url ||
               question.question_image ||
               null,
+
+            // Temporary signed URL for Admin preview
+            image_preview_url:
+              question.admin_preview_url ||
+              question.image_preview_url ||
+              question.image_url ||
+              question.question_image ||
+              null,
+
             options: optionsMap,
             correct_answer: question.correct_answer || '',
             difficulty: question.difficulty || 'medium',
@@ -1234,13 +1253,17 @@ export default {
           !response ||
           !response.success ||
           !response.data ||
-          !response.data.image_url
+          !response.data.image_url ||
+          !response.data.admin_preview_url
         ) {
           throw new Error('Invalid image upload response.')
         }
 
-        // Save permanent R2 image URL
+        // Permanent image reference for saving
         this.current.image_url = response.data.image_url
+
+        // Temporary signed URL for Admin preview only
+        this.current.image_preview_url = response.data.admin_preview_url
 
         this.notify('Question image uploaded successfully.', 'success')
       } catch (error) {
@@ -1253,18 +1276,19 @@ export default {
       }
     },
 
-    onImageError () {
+    onImageError (event) {
       console.error(
         'Question image failed to load:',
-        this.current.image_url
+        event.target.src
       )
     },
 
     removeImage () {
       if (this.uploadingImage) { return }
 
-      this.revokeImage(this.current.image_url)
       this.current.image_url = null
+      this.current.image_preview_url = null
+
       this.resetImageInput()
     },
 
@@ -1330,7 +1354,10 @@ export default {
           : (this.questions[this.editingIndex].id || null),
 
         question_text: question.question_text.trim(),
+
         image_url: this.sanitizeImageUrl(question.image_url),
+
+        image_preview_url: question.image_preview_url || null,
 
         options: {
           A: question.options.A.trim(),
@@ -1350,8 +1377,14 @@ export default {
         this.questions.push(built)
         this.notify('Question added.')
       } else {
-        const previousPreview = this.questions[this.editingIndex].image_url
-        built.image_url = built.image_url || previousPreview
+        const previousQuestion = this.questions[this.editingIndex]
+
+        built.image_url = built.image_url || previousQuestion.image_url
+
+        built.image_preview_url =
+          built.image_preview_url ||
+          previousQuestion.image_preview_url ||
+          previousQuestion.image_url
 
         this.$set(this.questions, this.editingIndex, built)
         this.notify('Question updated.')
@@ -1367,7 +1400,14 @@ export default {
 
       this.current = {
         question_text: question.question_text,
-        image_url: question.image_url,
+
+        image_url: question.image_url || null,
+
+        image_preview_url:
+          question.image_preview_url ||
+          question.image_url ||
+          null,
+
         options: { ...question.options },
         correct_answer: question.correct_answer,
         difficulty: question.difficulty,
@@ -1398,7 +1438,12 @@ export default {
 
       if (this.editingIndex !== null) {
         const saved = this.questions[this.editingIndex]
+
         this.current.image_url = saved ? saved.image_url : null
+
+        this.current.image_preview_url = saved
+          ? (saved.image_preview_url || saved.image_url)
+          : null
       }
 
       this.resetImageInput()
@@ -1545,7 +1590,11 @@ export default {
           ...(question.id ? { id: question.id } : {}),
 
           question_text: question.question_text,
+
+          // Save permanent image reference only.
+          // Never save the temporary preview URL.
           image_url: this.sanitizeImageUrl(question.image_url),
+
           correct_answer: question.correct_answer,
           difficulty: question.difficulty,
           explanation: question.explanation || null,
