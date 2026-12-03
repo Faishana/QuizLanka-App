@@ -702,7 +702,7 @@ const emptyQuestion = () => ({
   question_text: '',
   image_url: null,
   image_preview_url: null,
-  options: { A: '', B: '', C: '', D: '' },
+  options: { A: '', B: '', C: '', D: '', E: '' },
   correct_answer: '',
   difficulty: 'medium',
   explanation: ''
@@ -771,8 +771,6 @@ export default {
         { text: 'Hard', value: 'hard' }
       ],
 
-      optionKeys: ['A', 'B', 'C', 'D'],
-
       quiz: emptyQuiz(),
       questions: [],
       current: emptyQuestion(),
@@ -812,6 +810,13 @@ export default {
         category === 'gov' ||
         slug === 'gov'
       )
+    },
+
+    // Dynamic option keys: A–E for A/L only, otherwise A–D.
+    optionKeys () {
+      return this.isAlGrade && !this.isGovGrade
+        ? ['A', 'B', 'C', 'D', 'E']
+        : ['A', 'B', 'C', 'D']
     },
 
     canSelectSubject () {
@@ -927,6 +932,15 @@ export default {
       if (this.loadingQuiz) { return }
 
       this.quiz.subject_id = null
+    },
+
+    // Keep the correct answer valid when switching between O/L and A/L.
+    optionKeys (newKeys) {
+      if (!this.current.correct_answer) { return }
+
+      if (!newKeys.includes(this.current.correct_answer)) {
+        this.current.correct_answer = ''
+      }
     }
   },
 
@@ -1116,7 +1130,13 @@ export default {
 
         // Load questions.
         this.questions = (quizData.questions || []).map((question) => {
-          const optionsMap = { A: '', B: '', C: '', D: '' }
+          const optionsMap = {
+            A: '',
+            B: '',
+            C: '',
+            D: '',
+            E: ''
+          }
 
           ;(question.options || []).forEach((opt) => {
             if (optionsMap[opt.option_key] !== undefined) {
@@ -1331,6 +1351,11 @@ export default {
         return false
       }
 
+      if (!this.optionKeys.includes(question.correct_answer)) {
+        this.notify('Select a valid correct answer.', 'error')
+        return false
+      }
+
       return true
     },
 
@@ -1359,12 +1384,12 @@ export default {
 
         image_preview_url: question.image_preview_url || null,
 
-        options: {
-          A: question.options.A.trim(),
-          B: question.options.B.trim(),
-          C: question.options.C.trim(),
-          D: question.options.D.trim()
-        },
+        options: Object.fromEntries(
+          this.optionKeys.map(key => [
+            key,
+            (question.options[key] || '').trim()
+          ])
+        ),
 
         correct_answer: question.correct_answer,
         difficulty: question.difficulty || 'medium',
@@ -1599,12 +1624,12 @@ export default {
           difficulty: question.difficulty,
           explanation: question.explanation || null,
 
-          options: {
-            A: question.options.A,
-            B: question.options.B,
-            C: question.options.C,
-            D: question.options.D
-          }
+          options: Object.fromEntries(
+            this.optionKeys.map(key => [
+              key,
+              question.options[key]
+            ])
+          )
         }))
       }
     },
