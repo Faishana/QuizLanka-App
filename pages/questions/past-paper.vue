@@ -520,76 +520,23 @@
           </div>
 
           <v-row>
-            <!-- Option A -->
-            <v-col cols="12" md="6">
+            <v-col
+              v-for="key in optionKeys"
+              :key="key"
+              cols="12"
+              md="6"
+            >
               <div class="option-wrapper">
                 <div class="option-label">
-                  <span class="option-letter">A</span>
-                  <span>Option A</span>
+                  <span class="option-letter">{{ key }}</span>
+                  <span>Option {{ key }}</span>
                 </div>
 
                 <v-text-field
-                  v-model="currentQuestion.options.A"
+                  v-model="currentQuestion.options[key]"
                   outlined
                   dense
-                  placeholder="Enter option A"
-                  class="dark-field"
-                  hide-details
-                />
-              </div>
-            </v-col>
-
-            <!-- Option B -->
-            <v-col cols="12" md="6">
-              <div class="option-wrapper">
-                <div class="option-label">
-                  <span class="option-letter">B</span>
-                  <span>Option B</span>
-                </div>
-
-                <v-text-field
-                  v-model="currentQuestion.options.B"
-                  outlined
-                  dense
-                  placeholder="Enter option B"
-                  class="dark-field"
-                  hide-details
-                />
-              </div>
-            </v-col>
-
-            <!-- Option C -->
-            <v-col cols="12" md="6">
-              <div class="option-wrapper">
-                <div class="option-label">
-                  <span class="option-letter">C</span>
-                  <span>Option C</span>
-                </div>
-
-                <v-text-field
-                  v-model="currentQuestion.options.C"
-                  outlined
-                  dense
-                  placeholder="Enter option C"
-                  class="dark-field"
-                  hide-details
-                />
-              </div>
-            </v-col>
-
-            <!-- Option D -->
-            <v-col cols="12" md="6">
-              <div class="option-wrapper">
-                <div class="option-label">
-                  <span class="option-letter">D</span>
-                  <span>Option D</span>
-                </div>
-
-                <v-text-field
-                  v-model="currentQuestion.options.D"
-                  outlined
-                  dense
-                  placeholder="Enter option D"
+                  :placeholder="`Enter option ${key}`"
                   class="dark-field"
                   hide-details
                 />
@@ -869,8 +816,6 @@ export default {
         { text: 'Commerce', value: 'commerce' }
       ],
 
-      answerOptions: ['A', 'B', 'C', 'D'],
-
       difficultyOptions: [
         { text: 'Easy', value: 'easy' },
         { text: 'Medium', value: 'medium' },
@@ -887,7 +832,8 @@ export default {
           A: '',
           B: '',
           C: '',
-          D: ''
+          D: '',
+          E: ''
         },
         correct_answer: '',
         difficulty: 'medium',
@@ -962,6 +908,18 @@ export default {
       }
 
       return ''
+    },
+
+    // Dynamic option keys based on exam category
+    optionKeys () {
+      return this.isAlGrade
+        ? ['A', 'B', 'C', 'D', 'E']
+        : ['A', 'B', 'C', 'D']
+    },
+
+    // Correct answer dropdown options (same as optionKeys)
+    answerOptions () {
+      return this.optionKeys
     },
 
     currentQuestionNumber () {
@@ -1048,6 +1006,17 @@ export default {
 
       if (this.paper.grade_id && this.isAlGrade) {
         this.loadSubjects()
+      }
+    },
+
+    // Keep correct answer valid when grade changes between O/L and A/L
+    optionKeys (newKeys, oldKeys) {
+      if (!this.currentQuestion.correct_answer) {
+        return
+      }
+
+      if (!newKeys.includes(this.currentQuestion.correct_answer)) {
+        this.currentQuestion.correct_answer = ''
       }
     }
   },
@@ -1287,7 +1256,8 @@ export default {
             A: this.getOptionText(question, 'A'),
             B: this.getOptionText(question, 'B'),
             C: this.getOptionText(question, 'C'),
-            D: this.getOptionText(question, 'D')
+            D: this.getOptionText(question, 'D'),
+            E: this.getOptionText(question, 'E')
           },
 
           correct_answer: question.correct_answer,
@@ -1536,13 +1506,10 @@ export default {
         return false
       }
 
-      const optionKeys = ['A', 'B', 'C', 'D']
+      for (const key of this.optionKeys) {
+        const value = this.currentQuestion.options[key]
 
-      for (const key of optionKeys) {
-        if (
-          !this.currentQuestion.options[key] ||
-          !this.currentQuestion.options[key].trim()
-        ) {
+        if (!value || !value.trim()) {
           this.showError(`Please enter Option ${key}.`)
           return false
         }
@@ -1550,6 +1517,11 @@ export default {
 
       if (!this.currentQuestion.correct_answer) {
         this.showError('Please select the correct answer.')
+        return false
+      }
+
+      if (!this.optionKeys.includes(this.currentQuestion.correct_answer)) {
+        this.showError('Please select a valid correct answer.')
         return false
       }
 
@@ -1571,12 +1543,12 @@ export default {
 
         image_preview_url: this.currentQuestion.image_preview_url || null,
 
-        options: {
-          A: this.currentQuestion.options.A.trim(),
-          B: this.currentQuestion.options.B.trim(),
-          C: this.currentQuestion.options.C.trim(),
-          D: this.currentQuestion.options.D.trim()
-        },
+        options: Object.fromEntries(
+          this.optionKeys.map(key => [
+            key,
+            this.currentQuestion.options[key].trim()
+          ])
+        ),
 
         correct_answer: this.currentQuestion.correct_answer,
 
@@ -1604,7 +1576,8 @@ export default {
           A: question.options.A || '',
           B: question.options.B || '',
           C: question.options.C || '',
-          D: question.options.D || ''
+          D: question.options.D || '',
+          E: question.options.E || ''
         },
 
         correct_answer: question.correct_answer,
@@ -1686,6 +1659,7 @@ export default {
         (this.currentQuestion.options.B || '').trim() ||
         (this.currentQuestion.options.C || '').trim() ||
         (this.currentQuestion.options.D || '').trim() ||
+        (this.currentQuestion.options.E || '').trim() ||
         this.currentQuestion.image_url
       )
 
@@ -1791,12 +1765,12 @@ export default {
               ? question.explanation.trim()
               : null,
 
-            options: {
-              A: question.options.A.trim(),
-              B: question.options.B.trim(),
-              C: question.options.C.trim(),
-              D: question.options.D.trim()
-            }
+            options: Object.fromEntries(
+              this.optionKeys.map(key => [
+                key,
+                question.options[key].trim()
+              ])
+            )
           }))
         }
 
@@ -1854,7 +1828,8 @@ export default {
           A: '',
           B: '',
           C: '',
-          D: ''
+          D: '',
+          E: ''
         },
 
         correct_answer: '',
