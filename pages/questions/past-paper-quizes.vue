@@ -520,13 +520,12 @@
 
               <!-- Question Image -->
               <div
-                v-if="getQuestionImageUrl(question) && !question.image_load_failed"
+                v-if="question.image_display_url && !question.image_load_failed"
                 class="question-image"
               >
                 <img
-                  :src="getQuestionImageUrl(question)"
+                  :src="question.image_display_url"
                   :alt="`Question ${question.question_number} image`"
-                  loading="lazy"
                   @load="handleImageLoad(question)"
                   @error="handleImageError($event, question)"
                 >
@@ -534,7 +533,7 @@
 
               <!-- Image Load Error -->
               <div
-                v-else-if="question.image_load_failed"
+                v-else-if="question.image_url || question.admin_preview_url"
                 class="question-image-error"
               >
                 <v-icon color="red" size="22">
@@ -859,6 +858,7 @@ export default {
         return null
       }
 
+      // Always prioritize the temporary signed URL
       return question.admin_preview_url ||
         question.image_url ||
         null
@@ -877,8 +877,9 @@ export default {
     handleImageError (event, question) {
       console.error('Question image failed to load:', {
         questionId: question.id,
-        imageUrl: this.getQuestionImageUrl(question),
-        error: event
+        imageUrl: question.image_display_url,
+        originalUrl: question.image_url,
+        previewUrl: question.admin_preview_url
       })
 
       this.$set(question, 'image_load_failed', true)
@@ -908,14 +909,44 @@ export default {
         const data = response.data
 
         if (!data.success) {
-          throw new Error(data.message || 'Unable to load past paper.')
+          throw new Error(
+            data.message || 'Unable to load past paper.'
+          )
         }
 
-        this.selectedPaper = data.data
+        const pastPaper = data.data
+
+        // Prepare image URLs for admin preview
+        pastPaper.questions = (pastPaper.questions || []).map(question => ({
+          ...question,
+
+          // Prefer the signed URL, never the public URL when a signed URL exists
+          image_display_url:
+            question.admin_preview_url ||
+            question.image_url ||
+            null,
+
+          image_load_failed: false
+        }))
+
+        this.selectedPaper = pastPaper
+
+        console.log(
+          'Past Paper Image URLs:',
+          pastPaper.questions.map(question => ({
+            question_id: question.id,
+            original_url: question.image_url,
+            admin_preview_url: question.admin_preview_url,
+            display_url: question.image_display_url
+          }))
+        )
       } catch (error) {
         this.viewDialog = false
 
-        this.handleApiError(error, 'Unable to load past paper.')
+        this.handleApiError(
+          error,
+          'Unable to load past paper.'
+        )
       } finally {
         this.loadingView = false
       }
@@ -2336,9 +2367,10 @@ export default {
 
               <div v-if="question.image_url" class="question-image">
                 <img
-                  :src="question.image_url"
+                  v-if="question.admin_preview_url || question.image_url"
+                  :src="question.admin_preview_url || question.image_url"
                   alt="Question image"
-                  loading="lazy"
+                  class="past-paper-question-image"
                 >
               </div>
 

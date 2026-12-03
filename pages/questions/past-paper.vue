@@ -489,7 +489,7 @@
             <input
               ref="questionImageInput"
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
               class="d-none"
               @change="handleImageSelected"
             >
@@ -810,7 +810,7 @@ export default {
 
       streamOptions: [
         { text: 'Biological Science', value: 'bio' },
-        { text: 'Physical Science', value: 'maths' },
+        { text: 'Physical Science / Maths', value: 'maths' },
         { text: 'Technology', value: 'technology' },
         { text: 'Arts', value: 'arts' },
         { text: 'Commerce', value: 'commerce' }
@@ -1318,7 +1318,7 @@ export default {
       ]
 
       if (!allowedTypes.includes(file.type)) {
-        this.showError('Please select a JPG, PNG or WEBP image.')
+        this.showError('Please select a JPG, JPEG, PNG or WEBP image.')
         this.resetImageInput()
         return
       }
@@ -1356,12 +1356,12 @@ export default {
 
         const data = response.data
 
-        if (!data.success) {
+        if (!data.success || !data.data) {
           throw new Error(data.message || 'Image upload failed.')
         }
 
-        const imageUrl = data.data?.image_url || null
-        const previewUrl = data.data?.admin_preview_url || null
+        const imageUrl = data.data.image_url
+        const previewUrl = data.data.admin_preview_url
 
         if (!imageUrl) {
           throw new Error(
@@ -1369,19 +1369,21 @@ export default {
           )
         }
 
-        // Original R2 URL - keep for database and Student App
+        // Original R2 URL - save this in the database
         this.currentQuestion.image_url = imageUrl
 
-        // Temporary signed URL - Admin preview only
-        this.currentQuestion.image_preview_url = previewUrl || imageUrl
-
-        console.log('Original R2 URL:', imageUrl)
-        console.log('Admin Preview URL:', previewUrl)
+        // Signed URL - use only for Admin preview
+        this.currentQuestion.image_preview_url =
+          previewUrl || imageUrl
 
         this.showSuccess('Question image uploaded successfully.')
       } catch (error) {
-        console.error('Image Upload Error:', error)
-        this.handleApiError(error, 'Unable to upload question image.')
+        console.error('Past Paper Image Upload Error:', error)
+
+        this.handleApiError(
+          error,
+          'Unable to upload question image.'
+        )
       } finally {
         this.uploadingImage = false
         this.resetImageInput()
@@ -1393,6 +1395,10 @@ export default {
         'Question image failed to load:',
         event.target.src
       )
+
+      // Hide the broken preview so the original image_url
+      // can be used as the fallback in the template
+      this.currentQuestion.image_preview_url = null
     },
 
     // =====================================================
@@ -1539,9 +1545,12 @@ export default {
 
         question_text: this.currentQuestion.question_text.trim(),
 
+        // Original R2 URL
         image_url: this.currentQuestion.image_url || null,
 
-        image_preview_url: this.currentQuestion.image_preview_url || null,
+        // Admin preview only
+        image_preview_url:
+          this.currentQuestion.image_preview_url || null,
 
         options: Object.fromEntries(
           this.optionKeys.map(key => [
@@ -1603,18 +1612,15 @@ export default {
     // SAVE & ADD NEXT
     // =====================================================
     saveAndNext () {
+      if (this.saving || this.uploadingImage) {
+        return
+      }
+
       if (!this.validatePaper()) {
         return
       }
 
       if (!this.validateQuestion()) {
-        return
-      }
-
-      if (this.uploadingImage) {
-        this.showError(
-          'Please wait until the image upload finishes.'
-        )
         return
       }
 

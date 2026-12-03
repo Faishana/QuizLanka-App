@@ -304,11 +304,11 @@
                  IMAGE PREVIEW (uses preview URL)
             ========================== -->
             <div
-              v-if="current.image_preview_url || current.image_url"
+              v-if="current.image_preview_url || current.question_image"
               class="question-image-preview"
             >
               <img
-                :src="current.image_preview_url || current.image_url"
+                :src="current.image_preview_url || current.question_image"
                 alt="Question image"
                 class="question-preview-img"
                 @error="onImageError"
@@ -533,7 +533,7 @@
                     <span class="answer-tag">Answer {{ q.correct_answer }}</span>
                     <span class="difficulty-dot" :class="`dot--${q.difficulty}`" />
                     <span>{{ capitalize(q.difficulty) }}</span>
-                    <v-icon v-if="q.image_url" x-small class="ml-1">
+                    <v-icon v-if="q.question_image" x-small class="ml-1">
                       mdi-image-outline
                     </v-icon>
                   </div>
@@ -700,7 +700,7 @@
 <script>
 const emptyQuestion = () => ({
   question_text: '',
-  image_url: null,
+  question_image: null,
   image_preview_url: null,
   options: { A: '', B: '', C: '', D: '', E: '' },
   correct_answer: '',
@@ -957,8 +957,8 @@ export default {
   },
 
   beforeDestroy () {
-    this.questions.forEach(q => this.revokeImage(q.image_url))
-    this.revokeImage(this.current.image_url)
+    this.questions.forEach(q => this.revokeImage(q.question_image))
+    this.revokeImage(this.current.question_image)
   },
 
   methods: {
@@ -1150,18 +1150,13 @@ export default {
 
             question_text: question.question_text || '',
 
-            // Database image URL / permanent image reference
-            image_url:
-              question.image_url ||
-              question.question_image ||
-              null,
+            // Permanent R2 object path (database column).
+            question_image: question.question_image || null,
 
-            // Temporary signed URL for Admin preview
+            // Temporary signed URL for Admin preview only.
             image_preview_url:
               question.admin_preview_url ||
               question.image_preview_url ||
-              question.image_url ||
-              question.question_image ||
               null,
 
             options: optionsMap,
@@ -1242,17 +1237,13 @@ export default {
     async onImageSelected (event) {
       const file = event.target.files && event.target.files[0]
 
-      if (!file) {
-        return
-      }
+      if (!file) { return }
 
-      // Validate image type
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
         this.notify('Please choose a JPG, PNG or WEBP image.', 'error')
         return this.resetImageInput()
       }
 
-      // Validate image size (5MB)
       if (file.size > 5 * 1024 * 1024) {
         this.notify('Image must be 5MB or smaller.', 'error')
         return this.resetImageInput()
@@ -1271,24 +1262,23 @@ export default {
 
         if (
           !response ||
-          !response.success ||
+          response.success !== true ||
           !response.data ||
-          !response.data.image_url ||
+          !response.data.question_image ||
           !response.data.admin_preview_url
         ) {
           throw new Error('Invalid image upload response.')
         }
 
-        // Permanent image reference for saving
-        this.current.image_url = response.data.image_url
+        // Permanent R2 path
+        this.current.question_image = response.data.question_image
 
-        // Temporary signed URL for Admin preview only
+        // Temporary signed URL for admin preview
         this.current.image_preview_url = response.data.admin_preview_url
 
         this.notify('Question image uploaded successfully.', 'success')
       } catch (error) {
         console.error('Question image upload error:', error)
-
         this.handleApiError(error, 'Unable to upload question image.')
       } finally {
         this.uploadingImage = false
@@ -1306,7 +1296,7 @@ export default {
     removeImage () {
       if (this.uploadingImage) { return }
 
-      this.current.image_url = null
+      this.current.question_image = null
       this.current.image_preview_url = null
 
       this.resetImageInput()
@@ -1380,8 +1370,10 @@ export default {
 
         question_text: question.question_text.trim(),
 
-        image_url: this.sanitizeImageUrl(question.image_url),
+        // Permanent R2 path
+        question_image: this.sanitizeImageUrl(question.question_image),
 
+        // Temporary admin preview URL
         image_preview_url: question.image_preview_url || null,
 
         options: Object.fromEntries(
@@ -1404,12 +1396,13 @@ export default {
       } else {
         const previousQuestion = this.questions[this.editingIndex]
 
-        built.image_url = built.image_url || previousQuestion.image_url
+        // Preserve previous image when editing.
+        built.question_image =
+          built.question_image || previousQuestion.question_image
 
         built.image_preview_url =
           built.image_preview_url ||
-          previousQuestion.image_preview_url ||
-          previousQuestion.image_url
+          previousQuestion.image_preview_url
 
         this.$set(this.questions, this.editingIndex, built)
         this.notify('Question updated.')
@@ -1426,11 +1419,11 @@ export default {
       this.current = {
         question_text: question.question_text,
 
-        image_url: question.image_url || null,
+        question_image: question.question_image || null,
 
         image_preview_url:
           question.image_preview_url ||
-          question.image_url ||
+          question.question_image ||
           null,
 
         options: { ...question.options },
@@ -1456,7 +1449,7 @@ export default {
 
     resetCurrent () {
       if (this.editingIndex === null) {
-        this.revokeImage(this.current.image_url)
+        this.revokeImage(this.current.question_image)
       }
 
       this.current = emptyQuestion()
@@ -1464,10 +1457,10 @@ export default {
       if (this.editingIndex !== null) {
         const saved = this.questions[this.editingIndex]
 
-        this.current.image_url = saved ? saved.image_url : null
+        this.current.question_image = saved ? saved.question_image : null
 
         this.current.image_preview_url = saved
-          ? (saved.image_preview_url || saved.image_url)
+          ? (saved.image_preview_url || saved.question_image)
           : null
       }
 
@@ -1509,7 +1502,7 @@ export default {
 
     removeQuestion (index) {
       const removed = this.questions.splice(index, 1)[0]
-      this.revokeImage(removed.image_url)
+      this.revokeImage(removed.question_image)
 
       if (this.editingIndex === index) {
         this.cancelEdit()
@@ -1616,9 +1609,8 @@ export default {
 
           question_text: question.question_text,
 
-          // Save permanent image reference only.
-          // Never save the temporary preview URL.
-          image_url: this.sanitizeImageUrl(question.image_url),
+          // Save permanent R2 path only (never the temp preview URL).
+          question_image: this.sanitizeImageUrl(question.question_image),
 
           correct_answer: question.correct_answer,
           difficulty: question.difficulty,
@@ -1721,8 +1713,8 @@ export default {
     },
 
     resetEverything (silent = false) {
-      this.questions.forEach(q => this.revokeImage(q.image_url))
-      this.revokeImage(this.current.image_url)
+      this.questions.forEach(q => this.revokeImage(q.question_image))
+      this.revokeImage(this.current.question_image)
 
       this.quiz = emptyQuiz()
       this.questions = []
