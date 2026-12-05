@@ -796,10 +796,13 @@ export default {
       return /grade\s*(12|13)\b/i.test(grade.name || '')
     },
 
+    // CHANGED: Government Exam detection is now based on the selected
+    // grade's category/slug. Grade ID 10 is always treated as Government Exams.
     isGovGrade () {
       const grade = this.grades.find(
         item => Number(item.id) === Number(this.quiz.grade_id)
       )
+
       if (!grade) { return false }
 
       const category = String(grade.category || '').toLowerCase()
@@ -808,7 +811,8 @@ export default {
       return (
         category === 'government exam' ||
         category === 'gov' ||
-        slug === 'gov'
+        slug === 'gov' ||
+        slug === 'government-exams'
       )
     },
 
@@ -1099,13 +1103,23 @@ export default {
 
         const govSubject = quizData.government_exam_subject || null
 
+        // CHANGED: Detect Government Exam quizzes (including legacy ones
+        // with grade_id = NULL) so that grade_id is normalized to 10.
+        const isGovernmentExam = Boolean(
+          quizData.government_exam_subject_id || govSubject
+        )
+
         // Load basic quiz details first.
         this.quiz = {
           title: quizData.title || '',
           topic: quizData.topic || '',
           description: quizData.description || '',
 
-          grade_id: quizData.grade_id || null,
+          // Government Exam quizzes always use grade ID 10.
+          grade_id: isGovernmentExam
+            ? 10
+            : (quizData.grade_id || null),
+
           subject_id: quizData.subject_id || null,
 
           government_exam_id: govSubject
@@ -1515,6 +1529,8 @@ export default {
 
     /* --------------------------------- Quiz --------------------------------- */
 
+    // CHANGED: Grade is now required for both School and Government Exam
+    // quizzes. Grade ID 10 is reserved for Government Exam quizzes only.
     validateQuiz () {
       const quiz = this.quiz
 
@@ -1522,14 +1538,26 @@ export default {
         return this.fail('Enter the quiz title.')
       }
 
+      // Grade is required for both School and Government Exam quizzes.
       if (!quiz.grade_id) {
         return this.fail('Select a grade.')
+      }
+
+      // Government Exam must use Government Exams grade ID 10.
+      if (this.isGovGrade && Number(quiz.grade_id) !== 10) {
+        return this.fail('Invalid Government Exams grade.')
+      }
+
+      // School quizzes cannot use Government Exams grade.
+      if (!this.isGovGrade && Number(quiz.grade_id) === 10) {
+        return this.fail('Invalid school grade.')
       }
 
       if (this.isGovGrade) {
         if (!quiz.government_exam_id) {
           return this.fail('Select a Government Exam Type.')
         }
+
         if (!quiz.government_exam_subject_id) {
           return this.fail('Select a Government Exam Subject.')
         }
@@ -1537,6 +1565,7 @@ export default {
         if (this.isAlGrade && !quiz.al_stream) {
           return this.fail('Select the A/L stream.')
         }
+
         if (!quiz.subject_id) {
           return this.fail('Select a subject.')
         }
@@ -1580,6 +1609,9 @@ export default {
       return false
     },
 
+    // CHANGED: grade_id is always sent (10 for Government Exams, school
+    // grade ID otherwise). subject_id and government_exam_subject_id remain
+    // mutually exclusive based on the quiz type.
     buildPayload () {
       return {
         title: this.quiz.title.trim(),
@@ -1588,8 +1620,12 @@ export default {
           ? this.quiz.description.trim()
           : null,
 
-        grade_id: this.isGovGrade ? null : Number(this.quiz.grade_id),
-        subject_id: this.isGovGrade ? null : Number(this.quiz.subject_id),
+        // Always send grade_id (10 for Government Exams).
+        grade_id: Number(this.quiz.grade_id),
+
+        subject_id: this.isGovGrade
+          ? null
+          : Number(this.quiz.subject_id),
 
         government_exam_subject_id: this.isGovGrade
           ? Number(this.quiz.government_exam_subject_id)
