@@ -1,17 +1,23 @@
 <template>
-  <div>
-    <!-- Header -->
-    <div class="mb-5">
-      <h1 class="page-title">
-        Questions
-      </h1>
-      <p class="page-subtitle">
-        Review, edit and manage the question bank.
-      </p>
+  <div class="questions-page">
+    <!-- =====================================================
+         HEADER
+    ====================================================== -->
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">
+          Questions
+        </h1>
+        <p class="page-subtitle">
+          Review, edit and manage the question bank.
+        </p>
+      </div>
     </div>
 
     <v-card class="panel-card" flat>
-      <!-- Status tabs -->
+      <!-- =====================================================
+           STATUS TABS
+      ====================================================== -->
       <v-tabs
         v-model="statusTab"
         background-color="transparent"
@@ -23,7 +29,9 @@
         </v-tab>
       </v-tabs>
 
-      <!-- Filter row -->
+      <!-- =====================================================
+           FILTERS
+      ====================================================== -->
       <div class="filter-bar">
         <v-text-field
           v-model="search"
@@ -54,7 +62,7 @@
         <v-select
           v-if="isGovGrade"
           v-model="filters.government_exam_id"
-          class="dark-field filter-select"
+          class="dark-field filter-select filter-select--wide"
           :items="governmentExams"
           item-text="name"
           item-value="id"
@@ -63,13 +71,14 @@
           outlined
           clearable
           hide-details
+          :loading="loadingGovernmentExams"
           @change="onGovernmentExamChange"
         />
 
         <v-select
           v-if="isGovGrade && filters.government_exam_id"
           v-model="filters.government_exam_subject_id"
-          class="dark-field filter-select"
+          class="dark-field filter-select filter-select--wide"
           :items="governmentExamSubjects"
           item-text="name"
           item-value="id"
@@ -78,6 +87,7 @@
           outlined
           clearable
           hide-details
+          :loading="loadingGovernmentSubjects"
           @change="applyFilters"
         />
 
@@ -110,6 +120,7 @@
           hide-details
           @change="applyFilters"
         />
+
         <v-select
           v-model="filters.difficulty"
           class="dark-field filter-select"
@@ -123,6 +134,7 @@
           hide-details
           @change="applyFilters"
         />
+
         <v-btn
           v-if="hasActiveFilters"
           text
@@ -130,12 +142,27 @@
           class="clear-btn"
           @click="clearFilters"
         >
+          <v-icon left size="16">
+            mdi-filter-remove-outline
+          </v-icon>
           Clear filters
         </v-btn>
+
         <v-spacer />
+
+        <span class="result-count">
+          {{ totalQuestions }} {{ totalQuestions === 1 ? 'question' : 'questions' }}
+        </span>
+
         <v-tooltip bottom>
           <template #activator="{ on }">
-            <v-btn icon class="refresh-btn" :loading="loading" v-on="on" @click="loadQuestions">
+            <v-btn
+              icon
+              class="refresh-btn"
+              :loading="loading"
+              v-on="on"
+              @click="loadQuestions"
+            >
               <v-icon>mdi-refresh</v-icon>
             </v-btn>
           </template>
@@ -143,17 +170,39 @@
         </v-tooltip>
       </div>
 
-      <!-- Table -->
+      <!-- =====================================================
+           TABLE
+      ====================================================== -->
       <v-data-table
         :headers="headers"
         :items="questions"
         :loading="loading"
+        loading-text="Loading questions..."
         :server-items-length="totalQuestions"
         :options.sync="tableOptions"
         :footer-props="{ 'items-per-page-options': [10, 20, 50, 100] }"
+        :item-class="rowClass"
         class="dark-table"
         @click:row="openDetail"
       >
+        <!-- Image thumbnail (own column so the question text always lines up) -->
+        <template #item.image="{ item }">
+          <button
+            v-if="item.question_image_url"
+            type="button"
+            class="thumb"
+            title="Preview image"
+            @click.stop="openImagePreview(item.question_image_url)"
+          >
+            <img
+              :src="item.question_image_url"
+              alt="Question image"
+              loading="lazy"
+              @error="onThumbError"
+            >
+          </button>
+        </template>
+
         <template #item.question_text="{ item }">
           <div class="question-cell">
             <div class="question-text">
@@ -163,15 +212,15 @@
               <v-icon x-small color="#34D399">
                 mdi-check-circle
               </v-icon>
-              {{ item.correct_answer }}. {{ item.correct_option_text || 'N/A' }}
+              <span>{{ item.correct_answer }}. {{ item.correct_option_text || 'N/A' }}</span>
             </div>
           </div>
         </template>
 
         <template #item.grade_subject="{ item }">
           <div class="grade-subject">
-            <span class="grade-name">{{ item.grade?.name || item.government_exam_subject?.government_exam?.name || 'N/A' }}</span>
-            <span class="subject-name">{{ item.subject?.name || item.government_exam_subject?.name || 'N/A' }}</span>
+            <span class="grade-name" :title="gradeLabel(item)">{{ gradeLabel(item) }}</span>
+            <span class="subject-name" :title="subjectLabel(item)">{{ subjectLabel(item) }}</span>
           </div>
         </template>
 
@@ -194,7 +243,7 @@
 
         <template #item.actions="{ item }">
           <div class="row-actions">
-            <!-- ONE-CLICK APPROVE: no dialog, no prompt -->
+            <!-- One-click approve -->
             <v-tooltip v-if="item.review_status !== 'approved'" bottom>
               <template #activator="{ on }">
                 <v-btn
@@ -291,13 +340,15 @@
       </v-data-table>
     </v-card>
 
-    <!-- Detail drawer -->
+    <!-- =====================================================
+         DETAIL DRAWER
+    ====================================================== -->
     <v-navigation-drawer
       v-model="detailDrawer"
       right
       fixed
       temporary
-      width="480"
+      width="500"
       class="detail-drawer"
     >
       <div v-if="detailLoading" class="pa-10 text-center">
@@ -306,22 +357,61 @@
 
       <div v-else-if="detail" class="drawer-inner">
         <div class="drawer-head">
-          <div>
+          <div class="drawer-head-left">
             <v-chip small :class="getReviewStatusClass(detail.review_status)">
               {{ getReviewStatusLabel(detail.review_status) }}
             </v-chip>
             <span class="drawer-id">#{{ detail.id }}</span>
           </div>
-          <v-btn icon small class="act-more" @click="detailDrawer = false">
-            <v-icon>mdi-close</v-icon>
-          </v-btn>
+
+          <div class="drawer-head-right">
+            <span v-if="detailIndex !== -1" class="drawer-position">
+              {{ detailIndex + 1 }} of {{ questions.length }}
+            </span>
+
+            <v-tooltip bottom>
+              <template #activator="{ on }">
+                <v-btn
+                  icon
+                  small
+                  class="act-more"
+                  :disabled="detailIndex <= 0"
+                  v-on="on"
+                  @click="goToAdjacent(-1)"
+                >
+                  <v-icon>mdi-chevron-up</v-icon>
+                </v-btn>
+              </template>
+              Previous question
+            </v-tooltip>
+
+            <v-tooltip bottom>
+              <template #activator="{ on }">
+                <v-btn
+                  icon
+                  small
+                  class="act-more"
+                  :disabled="detailIndex === -1 || detailIndex >= questions.length - 1"
+                  v-on="on"
+                  @click="goToAdjacent(1)"
+                >
+                  <v-icon>mdi-chevron-down</v-icon>
+                </v-btn>
+              </template>
+              Next question
+            </v-tooltip>
+
+            <v-btn icon small class="act-more" @click="detailDrawer = false">
+              <v-icon>mdi-close</v-icon>
+            </v-btn>
+          </div>
         </div>
 
         <div class="drawer-body">
           <div class="drawer-meta">
-            {{ detail.grade?.name || detail.government_exam_subject?.government_exam?.name || 'N/A' }}
+            {{ gradeLabel(detail) }}
             <span class="sep">/</span>
-            {{ detail.subject?.name || detail.government_exam_subject?.name || 'N/A' }}
+            {{ subjectLabel(detail) }}
             <span class="sep">/</span>
             {{ getMediumLabel(detail.quiz_language) }}
             <span class="sep">/</span>
@@ -331,6 +421,27 @@
           <p class="drawer-question">
             {{ detail.question_text }}
           </p>
+
+          <!-- Question image -->
+          <button
+            v-if="detail.question_image_url"
+            type="button"
+            class="drawer-image"
+            title="Click to enlarge"
+            @click="openImagePreview(detail.question_image_url)"
+          >
+            <v-img
+              :src="detail.question_image_url"
+              max-width="100%"
+              max-height="280"
+              contain
+              @error="handleQuestionImageError"
+            />
+            <span class="drawer-image-hint">
+              <v-icon x-small color="#CBD5E1">mdi-magnify-plus-outline</v-icon>
+              Enlarge
+            </span>
+          </button>
 
           <div
             v-for="opt in sortedDetailOptions"
@@ -358,7 +469,10 @@
             </p>
           </div>
 
-          <div v-if="detail.review_status === 'rejected' && detail.rejection_reason" class="drawer-section reject-note">
+          <div
+            v-if="detail.review_status === 'rejected' && detail.rejection_reason"
+            class="drawer-section reject-note"
+          >
             <div class="section-label">
               Rejection reason
             </div>
@@ -369,7 +483,6 @@
         </div>
 
         <div class="drawer-footer">
-          <!-- ONE-CLICK APPROVE from drawer too -->
           <v-btn
             v-if="detail.review_status !== 'approved'"
             class="approve-confirm-btn"
@@ -401,33 +514,114 @@
             Reject
           </v-btn>
           <v-spacer />
-          <v-btn icon class="act-edit" @click="editQuestion(detail)">
-            <v-icon>mdi-pencil</v-icon>
-          </v-btn>
-          <v-btn icon class="act-delete" @click="deleteQuestion(detail)">
-            <v-icon>mdi-delete</v-icon>
-          </v-btn>
+          <v-tooltip top>
+            <template #activator="{ on }">
+              <v-btn icon class="act-edit" v-on="on" @click="editQuestion(detail)">
+                <v-icon>mdi-pencil</v-icon>
+              </v-btn>
+            </template>
+            Edit
+          </v-tooltip>
+          <v-tooltip top>
+            <template #activator="{ on }">
+              <v-btn icon class="act-delete" v-on="on" @click="deleteQuestion(detail)">
+                <v-icon>mdi-delete</v-icon>
+              </v-btn>
+            </template>
+            Delete
+          </v-tooltip>
         </div>
       </div>
     </v-navigation-drawer>
 
-    <!-- Edit Question Dialog -->
+    <!-- =====================================================
+         IMAGE PREVIEW
+    ====================================================== -->
+    <v-dialog v-model="imagePreview.show" max-width="900">
+      <v-card class="dialog-card image-dialog">
+        <v-btn
+          icon
+          class="image-dialog-close"
+          @click="imagePreview.show = false"
+        >
+          <v-icon>mdi-close</v-icon>
+        </v-btn>
+        <img
+          v-if="imagePreview.url"
+          :src="imagePreview.url"
+          alt="Question image"
+          class="image-dialog-img"
+        >
+      </v-card>
+    </v-dialog>
+
+    <!-- =====================================================
+         EDIT DIALOG
+    ====================================================== -->
     <v-dialog v-model="editDialog" max-width="820" scrollable>
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
           Edit question
         </v-card-title>
 
-        <v-card-text>
+        <v-card-text class="edit-body">
+          <!-- Question -->
+          <div class="edit-label">
+            Question
+          </div>
           <v-textarea
             v-model="editForm.question_text"
-            label="Question"
             outlined
             rows="3"
-            class="dark-field mt-4"
+            auto-grow
+            hide-details
+            class="dark-field"
           />
 
-          <v-row>
+          <!-- Image -->
+          <div class="edit-label mt-5">
+            Question image <span class="optional">Optional</span>
+          </div>
+
+          <div class="edit-image-box">
+            <div
+              v-if="editForm.preview_image || editForm.existing_image"
+              class="edit-image-preview"
+            >
+              <div class="edit-image-caption">
+                {{ editForm.preview_image ? 'New image preview' : 'Current image' }}
+              </div>
+              <v-img
+                :src="editForm.preview_image || editForm.existing_image"
+                max-width="300"
+                max-height="220"
+                contain
+                class="rounded-lg"
+                @error="handleQuestionImageError"
+              />
+            </div>
+
+            <v-file-input
+              v-model="editForm.image_file"
+              label="Upload a new image"
+              accept="image/jpeg,image/png,image/jpg,image/webp"
+              prepend-icon="mdi-image"
+              outlined
+              dense
+              show-size
+              clearable
+              hide-details
+              class="dark-field"
+              @change="onEditImageSelected"
+            />
+
+            <p class="hint-text mt-2 mb-0">
+              Choose an image to add or replace the current one. Leave empty to keep the current image.
+            </p>
+          </div>
+
+          <!-- Medium / Difficulty / Correct answer -->
+          <v-row class="mt-3">
             <v-col cols="12" md="4">
               <v-select
                 v-model="editForm.medium"
@@ -437,9 +631,11 @@
                 label="Medium"
                 outlined
                 dense
+                hide-details
                 class="dark-field"
               />
             </v-col>
+
             <v-col cols="12" md="4">
               <v-select
                 v-model="editForm.difficulty"
@@ -449,9 +645,11 @@
                 label="Difficulty"
                 outlined
                 dense
+                hide-details
                 class="dark-field"
               />
             </v-col>
+
             <v-col cols="12" md="4">
               <v-select
                 v-model="editForm.correct_answer"
@@ -459,18 +657,21 @@
                 label="Correct answer"
                 outlined
                 dense
+                hide-details
                 class="dark-field"
               />
             </v-col>
           </v-row>
 
-          <h4 class="options-heading mb-3">
+          <!-- Options -->
+          <div class="edit-label mt-5">
             Options
-          </h4>
+          </div>
           <div
             v-for="(option, index) in editForm.options"
             :key="option.id || index"
             class="edit-option"
+            :class="{ 'edit-option--correct': option.option_key === editForm.correct_answer }"
           >
             <span
               class="option-key"
@@ -486,12 +687,17 @@
             />
           </div>
 
+          <!-- Explanation -->
+          <div class="edit-label mt-5">
+            Explanation <span class="optional">Optional</span>
+          </div>
           <v-textarea
             v-model="editForm.explanation"
-            label="Explanation (optional)"
             outlined
             rows="3"
-            class="dark-field mt-4"
+            auto-grow
+            hide-details
+            class="dark-field"
           />
           <p class="hint-text">
             Saving sends this question back for review.
@@ -510,7 +716,9 @@
       </v-card>
     </v-dialog>
 
-    <!-- Delete -->
+    <!-- =====================================================
+         DELETE
+    ====================================================== -->
     <v-dialog v-model="deleteDialog" max-width="480">
       <v-card class="dialog-card">
         <v-card-title class="dialog-title dialog-title--danger">
@@ -533,7 +741,9 @@
       </v-card>
     </v-dialog>
 
-    <!-- Reject -->
+    <!-- =====================================================
+         REJECT
+    ====================================================== -->
     <v-dialog v-model="rejectDialog" max-width="560">
       <v-card class="dialog-card">
         <v-card-title class="dialog-title dialog-title--danger">
@@ -561,7 +771,9 @@
       </v-card>
     </v-dialog>
 
-    <!-- Submit for review -->
+    <!-- =====================================================
+         SEND FOR REVIEW
+    ====================================================== -->
     <v-dialog v-model="submitForReviewDialog" max-width="520">
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
@@ -596,7 +808,7 @@ export default {
       saving: false,
       deleting: false,
       processingReview: false,
-      approvingId: null, // <-- per-row approve loading
+      approvingId: null, // per-row approve loading
       requestId: 0,
 
       questions: [],
@@ -644,6 +856,8 @@ export default {
       detailLoading: false,
       detail: null,
 
+      imagePreview: { show: false, url: '' },
+
       editDialog: false,
       deleteDialog: false,
       questionToDelete: null,
@@ -672,16 +886,20 @@ export default {
         medium: 'si',
         difficulty: 'medium',
         explanation: '',
+        image_file: null,
+        existing_image: null,
+        preview_image: null,
         options: []
       },
 
       headers: [
-        { text: 'ID', value: 'id', width: '64' },
+        { text: 'ID', value: 'id', width: '70' },
+        { text: '', value: 'image', sortable: false, width: '84' },
         { text: 'Question', value: 'question_text' },
-        { text: 'Grade / Subject', value: 'grade_subject', sortable: false, width: '150' },
-        { text: 'Medium', value: 'medium', sortable: false, width: '90' },
-        { text: 'Difficulty', value: 'difficulty', width: '110' },
-        { text: 'Status', value: 'review_status', width: '140' },
+        { text: 'Grade / Subject', value: 'grade_subject', sortable: false, width: '190' },
+        { text: 'Medium', value: 'medium', sortable: false, width: '95' },
+        { text: 'Difficulty', value: 'difficulty', width: '115' },
+        { text: 'Status', value: 'review_status', width: '145' },
         { text: '', value: 'actions', sortable: false, align: 'end', width: '130' }
       ]
     }
@@ -709,6 +927,12 @@ export default {
     sortedDetailOptions () {
       if (!this.detail || !this.detail.options) { return [] }
       return [...this.detail.options].sort((a, b) => a.option_key.localeCompare(b.option_key))
+    },
+
+    // Position of the open question inside the current list (for previous / next)
+    detailIndex () {
+      if (!this.detail) { return -1 }
+      return this.questions.findIndex(q => q.id === this.detail.id)
     }
   },
 
@@ -732,6 +956,15 @@ export default {
   mounted () {
     this.loadLookupData()
     this.loadQuestions()
+  },
+
+  beforeDestroy () {
+    clearTimeout(this.searchTimeout)
+
+    // Release any temporary preview URL that may still be open.
+    if (this.editForm && this.editForm.preview_image) {
+      URL.revokeObjectURL(this.editForm.preview_image)
+    }
   },
 
   methods: {
@@ -1047,6 +1280,27 @@ export default {
       }
     },
 
+    // Previous / next question inside the drawer (uses the list already loaded)
+    async goToAdjacent (direction) {
+      const target = this.questions[this.detailIndex + direction]
+      if (!target) { return }
+      await this.fetchDetail(target.id)
+    },
+
+    /* ======================= IMAGES ======================= */
+
+    openImagePreview (url) {
+      if (!url) { return }
+      this.imagePreview = { show: true, url }
+    },
+
+    // Hide a thumbnail that fails to load instead of showing a broken icon
+    onThumbError (event) {
+      if (event && event.target) {
+        event.target.style.display = 'none'
+      }
+    },
+
     /* ======================= EDIT ======================= */
 
     async editQuestion (question) {
@@ -1056,13 +1310,31 @@ export default {
         if (!response.data.success) { throw new Error('Failed') }
 
         const q = response.data.data
+
+        // Release any stale temporary preview from a previous edit.
+        if (this.editForm && this.editForm.preview_image) {
+          URL.revokeObjectURL(this.editForm.preview_image)
+        }
+
         this.editForm = {
           id: q.id,
           question_text: q.question_text || '',
-          correct_answer: q.correct_answer || '',
+
+          // Now this will receive the saved correct answer.
+          correct_answer:
+            q.correct_answer ||
+            q.options?.find(
+              option => option.option_text === q.correct_option_text
+            )?.option_key || '',
+
           medium: q.quiz_language || 'si',
           difficulty: q.difficulty || 'medium',
           explanation: q.explanation || '',
+
+          image_file: null,
+          existing_image: q.question_image_url || null,
+          preview_image: null,
+
           options: (q.options || [])
             .slice()
             .sort((a, b) => a.option_key.localeCompare(b.option_key))
@@ -1076,49 +1348,108 @@ export default {
       }
     },
 
+    onEditImageSelected (file) {
+      // Remove previous temporary preview URL
+      if (this.editForm.preview_image) {
+        URL.revokeObjectURL(this.editForm.preview_image)
+        this.editForm.preview_image = null
+      }
+
+      // If file is cleared, keep the existing image
+      if (!file) {
+        this.editForm.image_file = null
+        return
+      }
+
+      this.editForm.image_file = file
+      this.editForm.preview_image = URL.createObjectURL(file)
+    },
+
     async updateQuestion () {
       const f = this.editForm
 
       if (!f.question_text || !f.question_text.trim()) {
         return this.notify('error', 'Question text is required')
       }
+
       if (!f.correct_answer) {
         return this.notify('error', 'Correct answer is required')
       }
-      if (f.options.length === 0) {
-        return this.notify('error', 'Options are required')
+
+      if (f.options.length !== 4) {
+        return this.notify('error', 'Exactly four options are required')
       }
+
       if (f.options.some(o => !o.option_text || !o.option_text.trim())) {
         return this.notify('error', 'All options must have text')
       }
 
       this.saving = true
+
       try {
-        const response = await this.$axios.put(`/admin/questions/${f.id}`, {
-          question_text: f.question_text,
-          correct_answer: f.correct_answer,
-          quiz_language: f.medium,
-          difficulty: f.difficulty,
-          explanation: f.explanation || null,
-          options: f.options.map(o => ({ id: o.id, option_text: o.option_text }))
+        const formData = new FormData()
+
+        formData.append('question_text', f.question_text)
+        formData.append('correct_answer', f.correct_answer)
+        formData.append('quiz_language', f.medium)
+        formData.append('difficulty', f.difficulty)
+        formData.append('explanation', f.explanation || '')
+
+        // Laravel method spoofing for multipart form data.
+        formData.append('_method', 'PUT')
+
+        // Upload image only when a new image is selected.
+        if (f.image_file) {
+          formData.append('image', f.image_file)
+        }
+
+        // Send options in Laravel array format.
+        f.options.forEach((option, index) => {
+          formData.append(
+            `options[${index}][id]`,
+            String(option.id)
+          )
+
+          formData.append(
+            `options[${index}][option_text]`,
+            option.option_text
+          )
         })
 
-        if (!response.data.success) { throw new Error('Failed') }
+        const response = await this.$axios.post(
+          `/admin/questions/${f.id}`,
+          formData
+        )
 
-        // Edited questions must be reviewed again
-        await this.trySubmitForReviewAfterEdit(f.id)
+        if (!response.data.success) {
+          throw new Error(response.data.message || 'Update failed')
+        }
 
-        this.notify('success', response.data.message || 'Question updated and sent for review')
+        this.notify(
+          'success',
+          response.data.message || 'Question updated successfully'
+        )
 
         const editedId = f.id
+
         this.closeEditDialog()
+
         await this.loadQuestions()
-        if (this.detailDrawer && this.detail && this.detail.id === editedId) {
+
+        if (
+          this.detailDrawer &&
+          this.detail &&
+          this.detail.id === editedId
+        ) {
           await this.fetchDetail(editedId)
         }
       } catch (error) {
         console.error('Failed to update question:', error)
-        this.notify('error', error.response?.data?.message || 'Failed to update question')
+
+        this.notify(
+          'error',
+          error.response?.data?.message || 'Failed to update question'
+        )
       } finally {
         this.saving = false
       }
@@ -1136,7 +1467,13 @@ export default {
     },
 
     closeEditDialog () {
+      // Release the temporary preview URL to avoid memory leaks.
+      if (this.editForm.preview_image) {
+        URL.revokeObjectURL(this.editForm.preview_image)
+      }
+
       this.editDialog = false
+
       this.editForm = {
         id: null,
         question_text: '',
@@ -1144,8 +1481,15 @@ export default {
         medium: 'si',
         difficulty: 'medium',
         explanation: '',
+        image_file: null,
+        existing_image: null,
+        preview_image: null,
         options: []
       }
+    },
+
+    handleQuestionImageError (error) {
+      console.error('Question image failed to load:', error)
     },
 
     /* ======================= DELETE ======================= */
@@ -1251,6 +1595,31 @@ export default {
 
     /* ======================= HELPERS ======================= */
 
+    // Highlights the row whose details are open in the drawer
+    rowClass (item) {
+      return this.detailDrawer && this.detail && this.detail.id === item.id
+        ? 'row-selected'
+        : ''
+    },
+
+    gradeLabel (item) {
+      return (
+        (item.grade && item.grade.name) ||
+        (item.government_exam_subject &&
+          item.government_exam_subject.government_exam &&
+          item.government_exam_subject.government_exam.name) ||
+        'N/A'
+      )
+    },
+
+    subjectLabel (item) {
+      return (
+        (item.subject && item.subject.name) ||
+        (item.government_exam_subject && item.government_exam_subject.name) ||
+        'N/A'
+      )
+    },
+
     getMediumLabel (value) {
       const m = this.mediumOptions.find(o => o.value === value)
       return m ? m.text : value || 'N/A'
@@ -1300,6 +1669,10 @@ export default {
 </script>
 
 <style scoped>
+/* =========================================================
+   PAGE
+========================================================= */
+.page-header { margin-bottom: 20px; }
 .page-title {
   color: #F1F5F9;
   font-family: 'Sora', 'Poppins', sans-serif;
@@ -1316,6 +1689,9 @@ export default {
   overflow: hidden;
 }
 
+/* =========================================================
+   TABS + FILTERS
+========================================================= */
 .status-tabs {
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
   padding: 0 12px;
@@ -1336,12 +1712,18 @@ export default {
   align-items: center;
   gap: 10px;
   padding: 14px 16px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
 }
 .filter-search { flex: 1 1 240px; max-width: 320px; }
 .filter-select { flex: 0 1 150px; min-width: 130px; }
+.filter-select--wide { flex-basis: 200px; min-width: 170px; }
 .clear-btn { color: #22D3EE !important; text-transform: none; font-weight: 600; }
 .refresh-btn { color: #22D3EE !important; }
+.result-count { color: #94A3B8; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 
+/* =========================================================
+   FIELDS
+========================================================= */
 .dark-field ::v-deep .v-input__control .v-input__slot {
   background: rgba(255, 255, 255, 0.03) !important;
   border-radius: 8px;
@@ -1349,11 +1731,17 @@ export default {
 .dark-field ::v-deep fieldset { border-color: rgba(148, 163, 184, 0.25) !important; }
 .dark-field ::v-deep input,
 .dark-field ::v-deep textarea,
-.dark-field ::v-deep .v-select__selection { color: #F1F5F9 !important; }
+.dark-field ::v-deep .v-select__selection,
+.dark-field ::v-deep .v-file-input__text { color: #F1F5F9 !important; }
 .dark-field ::v-deep .v-label { color: #94A3B8 !important; }
 .dark-field.v-input--is-focused ::v-deep fieldset { border-color: #22D3EE !important; }
-.dark-field ::v-deep .v-icon { color: #64748B !important; }
+.dark-field ::v-deep .v-icon,
+.dark-field ::v-deep .v-input__prepend-outer .v-icon { color: #64748B !important; }
+.dark-field ::v-deep .v-file-input__text--placeholder { color: #94A3B8 !important; }
 
+/* =========================================================
+   TABLE
+========================================================= */
 .dark-table { background: transparent !important; }
 .dark-table ::v-deep table { background: transparent; table-layout: auto; }
 .dark-table ::v-deep th {
@@ -1368,11 +1756,15 @@ export default {
   color: #E2E8F0 !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.08) !important;
   font-size: 13.5px;
-  padding-top: 10px !important;
-  padding-bottom: 10px !important;
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
+  vertical-align: middle;
 }
-.dark-table ::v-deep tbody tr { cursor: pointer; }
+.dark-table ::v-deep td:first-child { color: #64748B !important; font-weight: 600; }
+.dark-table ::v-deep tbody tr { cursor: pointer; transition: background 0.15s ease; }
 .dark-table ::v-deep tbody tr:hover { background: rgba(34, 211, 238, 0.05) !important; }
+.dark-table ::v-deep tbody tr.row-selected { background: rgba(34, 211, 238, 0.09) !important; }
+.dark-table ::v-deep tbody tr.row-selected td:first-child { box-shadow: inset 3px 0 0 #22D3EE; }
 .dark-table ::v-deep .v-data-footer {
   color: #94A3B8 !important;
   border-top: 1px solid rgba(148, 163, 184, 0.12) !important;
@@ -1381,26 +1773,59 @@ export default {
 .dark-table ::v-deep .v-data-footer__icons-before .v-icon,
 .dark-table ::v-deep .v-data-footer__icons-after .v-icon { color: #94A3B8 !important; }
 
-.question-cell { max-width: 520px; min-width: 220px; }
+/* thumbnail */
+.thumb {
+  display: block;
+  width: 64px;
+  height: 52px;
+  padding: 2px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+  cursor: zoom-in;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.thumb:hover { border-color: #22D3EE; transform: scale(1.04); }
+.thumb:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 6px; }
+
+/* question cell: text always starts at the same left edge */
+.question-cell { min-width: 220px; max-width: 560px; }
 .question-text {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  line-height: 1.45;
+  line-height: 1.55;
   color: #F1F5F9;
 }
 .answer-line {
-  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
   font-size: 12px;
   color: #94A3B8;
+}
+.answer-line span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.grade-subject { display: flex; flex-direction: column; line-height: 1.35; max-width: 180px; }
+.grade-name {
+  color: #F1F5F9;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.subject-name {
+  color: #94A3B8;
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.grade-subject { display: flex; flex-direction: column; line-height: 1.35; }
-.grade-name { color: #F1F5F9; font-weight: 600; }
-.subject-name { color: #94A3B8; font-size: 12px; }
 .medium-text { color: #CBD5E1; }
 
 .difficulty { display: inline-flex; align-items: center; gap: 6px; }
@@ -1424,20 +1849,59 @@ export default {
 .menu-list { background: #0F1729 !important; border: 1px solid rgba(148, 163, 184, 0.16); }
 .menu-list ::v-deep .v-list-item__title { color: #E2E8F0; font-size: 13.5px; }
 
-.detail-drawer { background: #0F1729 !important; border-left: 1px solid rgba(148, 163, 184, 0.16); }
+/* =========================================================
+   DRAWER
+========================================================= */
+.detail-drawer {
+  background: #0F1729 !important;
+  border-left: 1px solid rgba(148, 163, 184, 0.16);
+  max-width: 100vw;
+}
 .drawer-inner { display: flex; flex-direction: column; height: 100%; }
 .drawer-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
+  gap: 8px;
+  padding: 14px 16px 14px 20px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
 }
+.drawer-head-left { display: flex; align-items: center; }
+.drawer-head-right { display: flex; align-items: center; gap: 2px; }
 .drawer-id { color: #64748B; margin-left: 10px; font-size: 13px; }
+.drawer-position { color: #64748B; font-size: 12px; margin-right: 6px; }
+
 .drawer-body { flex: 1; overflow-y: auto; padding: 20px; }
 .drawer-meta { color: #94A3B8; font-size: 12.5px; margin-bottom: 14px; }
 .drawer-meta .sep { color: #475569; margin: 0 4px; }
-.drawer-question { color: #F1F5F9; font-size: 16px; line-height: 1.55; margin-bottom: 18px; }
+.drawer-question { color: #F1F5F9; font-size: 16px; line-height: 1.65; margin-bottom: 18px; }
+
+.drawer-image {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-bottom: 18px;
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 10px;
+  cursor: zoom-in;
+}
+.drawer-image:hover { border-color: rgba(34, 211, 238, 0.5); }
+.drawer-image:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
+.drawer-image-hint {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.8);
+  color: #CBD5E1;
+  font-size: 11px;
+}
 
 .option-row {
   display: flex;
@@ -1450,7 +1914,7 @@ export default {
   color: #E2E8F0;
 }
 .option-row--correct { border-color: rgba(52, 211, 153, 0.55); background: rgba(52, 211, 153, 0.08); }
-.option-text { flex: 1; }
+.option-text { flex: 1; line-height: 1.5; }
 .option-key {
   display: inline-flex;
   align-items: center;
@@ -1469,12 +1933,13 @@ export default {
 
 .drawer-section { margin-top: 20px; }
 .section-label { color: #94A3B8; font-size: 12.5px; font-weight: 600; margin-bottom: 4px; }
-.section-text { color: #CBD5E1; font-size: 14px; line-height: 1.55; margin: 0; }
+.section-text { color: #CBD5E1; font-size: 14px; line-height: 1.6; margin: 0; }
 .reject-note { padding: 12px; border-radius: 10px; background: rgba(248, 113, 113, 0.08); }
 .reject-note .section-label { color: #F87171; }
 
 .drawer-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 14px 20px;
@@ -1487,16 +1952,62 @@ export default {
   font-weight: 600;
 }
 
+/* =========================================================
+   IMAGE PREVIEW
+========================================================= */
+.image-dialog { position: relative; padding: 12px; background: #0B1120 !important; }
+.image-dialog-img { display: block; width: 100%; max-height: 80vh; object-fit: contain; border-radius: 8px; }
+.image-dialog-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  background: rgba(15, 23, 42, 0.85) !important;
+  color: #E2E8F0 !important;
+}
+
+/* =========================================================
+   DIALOGS
+========================================================= */
 .dialog-card { background: #0F1729 !important; border: 1px solid rgba(148, 163, 184, 0.16); }
 .dialog-title { color: #F1F5F9; font-family: 'Sora', 'Poppins', sans-serif; font-weight: 700; }
 .dialog-title--danger { color: #F87171; }
 .dialog-body { color: #CBD5E1; }
 .delete-preview { color: #F1F5F9; }
-.options-heading { color: #CBD5E1; font-family: 'Sora', 'Poppins', sans-serif; }
-.edit-option { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.edit-option .dark-field { flex: 1; }
-.hint-text { color: #94A3B8; font-size: 12.5px; margin: 4px 0 0; }
 .dialog-actions { border-top: 1px solid rgba(148, 163, 184, 0.1); padding-top: 12px; }
+
+.edit-body { padding-top: 4px !important; }
+.edit-label {
+  color: #CBD5E1;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.optional { color: #64748B; font-size: 11px; font-weight: 500; margin-left: 4px; }
+
+.edit-image-box {
+  padding: 14px;
+  border: 1px dashed rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.edit-image-preview { margin-bottom: 14px; }
+.edit-image-caption { color: #94A3B8; font-size: 12px; margin-bottom: 6px; }
+
+.edit-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+.edit-option--correct { border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.05); }
+.edit-option .dark-field { flex: 1; }
+
+.hint-text { color: #94A3B8; font-size: 12.5px; margin: 6px 0 0; }
+
 .cancel-btn { color: #94A3B8 !important; text-transform: none; }
 .save-btn {
   background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
@@ -1504,28 +2015,16 @@ export default {
   font-weight: 700;
   text-transform: none;
 }
-.delete-confirm-btn {
-  background: #F87171 !important;
-  color: #0B1120 !important;
-  font-weight: 700;
-  text-transform: none;
-}
-.approve-confirm-btn {
-  background: #34D399 !important;
-  color: #0B1120 !important;
-  font-weight: 700;
-  text-transform: none;
-}
-.reject-confirm-btn {
-  background: #F87171 !important;
-  color: #0B1120 !important;
-  font-weight: 700;
-  text-transform: none;
-}
-.submit-confirm-btn {
-  background: #22D3EE !important;
-  color: #0B1120 !important;
-  font-weight: 700;
-  text-transform: none;
+.delete-confirm-btn { background: #F87171 !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
+.approve-confirm-btn { background: #34D399 !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
+.reject-confirm-btn { background: #F87171 !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
+.submit-confirm-btn { background: #22D3EE !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+@media (max-width: 960px) {
+  .filter-search { max-width: none; flex-basis: 100%; }
+  .result-count { display: none; }
 }
 </style>
