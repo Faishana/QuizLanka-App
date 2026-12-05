@@ -1815,7 +1815,6 @@ export default {
   color: #F1F5F9;
   font-weight: 600;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }

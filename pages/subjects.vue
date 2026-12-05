@@ -30,12 +30,18 @@
         class="dark-table"
       >
         <template #item.icon="{ item }">
-          <v-avatar size="42" tile>
-            <v-img v-if="item.icon" :src="item.icon" contain />
-            <v-icon v-else>
-              mdi-book-open-page-variant
-            </v-icon>
-          </v-avatar>
+          <v-img
+            v-if="item.icon"
+            :src="item.icon"
+            width="40"
+            height="40"
+            contain
+            class="rounded"
+          />
+
+          <v-icon v-else>
+            mdi-book-open-page-variant
+          </v-icon>
         </template>
 
         <template #item.grade_category="{ item }">
