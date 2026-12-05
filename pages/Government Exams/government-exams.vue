@@ -1,4 +1,3 @@
-
 <template>
   <v-container fluid>
     <!-- Header -->
@@ -69,6 +68,21 @@
         :items-per-page="10"
         class="elevation-0"
       >
+        <template v-slot:item.icon="{ item }">
+          <v-img
+            v-if="item.icon"
+            :src="item.icon"
+            width="48"
+            height="48"
+            contain
+            class="rounded"
+          />
+
+          <v-icon v-else size="32" color="grey">
+            mdi-book-open-page-variant
+          </v-icon>
+        </template>
+
         <template v-slot:item.name="{ item }">
           <div class="font-weight-medium">
             {{ item.name }}
@@ -123,7 +137,7 @@
         <v-card-title>
           {{ isEdit ? 'Edit Government Exam' : 'Register Government Exam' }}
           <v-spacer />
-          <v-btn icon @click="dialog = false">
+          <v-btn icon @click="closeExamDialog">
             <v-icon>mdi-close</v-icon>
           </v-btn>
         </v-card-title>
@@ -153,13 +167,42 @@
               required
             />
 
-            <v-text-field
+            <!-- Exam Image -->
+            <div class="mb-4">
+              <div class="text-subtitle-2 mb-2">
+                Exam Image
+              </div>
+
+              <v-img
+                v-if="form.icon_preview || form.existing_icon"
+                :src="form.icon_preview || form.existing_icon"
+                max-width="180"
+                max-height="140"
+                contain
+                class="mb-3 rounded"
+              />
+
+              <v-file-input
+                v-model="form.icon_file"
+                label="Upload Exam Image"
+                accept="image/png,image/jpeg,image/webp"
+                prepend-icon="mdi-image"
+                outlined
+                dense
+                show-size
+                clearable
+                @change="onExamImageSelected"
+              />
+            </div>
+
+            <v-select
               v-model="form.exam_type"
+              :items="examTypes"
               label="Exam Type"
-              hint="Example: Open, Limited, Competitive"
-              persistent-hint
               outlined
               dense
+              clearable
+              placeholder="Select Exam Type"
             />
 
             <v-textarea
@@ -184,7 +227,7 @@
 
         <v-card-actions class="pa-4">
           <v-spacer />
-          <v-btn text @click="dialog = false">
+          <v-btn text @click="closeExamDialog">
             Cancel
           </v-btn>
           <v-btn
@@ -260,11 +303,18 @@ export default {
       selectedExam: null,
 
       headers: [
+        { text: 'Image', value: 'icon', sortable: false, width: '90px' },
         { text: 'Exam Name', value: 'name' },
         { text: 'Category', value: 'category' },
         { text: 'Exam Type', value: 'exam_type' },
         { text: 'Status', value: 'is_active' },
         { text: 'Actions', value: 'actions', sortable: false, align: 'end' }
+      ],
+
+      examTypes: [
+        'Open',
+        'Limited',
+        'Competitive'
       ],
 
       form: {
@@ -273,7 +323,10 @@ export default {
         name: '',
         exam_type: '',
         description: '',
-        is_active: true
+        is_active: true,
+        icon_file: null,
+        existing_icon: null,
+        icon_preview: null
       },
 
       rules: {
@@ -290,6 +343,12 @@ export default {
 
   mounted () {
     this.loadCategories()
+  },
+
+  beforeDestroy () {
+    if (this.form.icon_preview) {
+      URL.revokeObjectURL(this.form.icon_preview)
+    }
   },
 
   methods: {
@@ -369,20 +428,54 @@ export default {
         name: exam.name || '',
         exam_type: exam.exam_type || '',
         description: exam.description || '',
-        is_active: Boolean(exam.is_active)
+        is_active: Boolean(exam.is_active),
+        icon_file: null,
+        existing_icon: exam.icon || null,
+        icon_preview: null
       }
 
       this.dialog = true
     },
 
+    onExamImageSelected (file) {
+      if (this.form.icon_preview) {
+        URL.revokeObjectURL(this.form.icon_preview)
+        this.form.icon_preview = null
+      }
+
+      if (!file) {
+        this.form.icon_file = null
+        return
+      }
+
+      this.form.icon_file = file
+      this.form.icon_preview = URL.createObjectURL(file)
+    },
+
+    closeExamDialog () {
+      if (this.form.icon_preview) {
+        URL.revokeObjectURL(this.form.icon_preview)
+      }
+
+      this.dialog = false
+      this.resetForm()
+    },
+
     resetForm () {
+      if (this.form.icon_preview) {
+        URL.revokeObjectURL(this.form.icon_preview)
+      }
+
       this.form = {
         id: null,
         category_id: null,
         name: '',
         exam_type: '',
         description: '',
-        is_active: true
+        is_active: true,
+        icon_file: null,
+        existing_icon: null,
+        icon_preview: null
       }
 
       if (this.$refs.examForm) {
@@ -396,38 +489,47 @@ export default {
       this.saving = true
 
       try {
-        const payload = {
-          category_id: this.form.category_id,
-          name: this.form.name,
-          exam_type: this.form.exam_type,
-          description: this.form.description,
-          is_active: this.form.is_active
+        const formData = new FormData()
+
+        formData.append('category_id', this.form.category_id)
+        formData.append('name', this.form.name)
+        formData.append('exam_type', this.form.exam_type || '')
+        formData.append('description', this.form.description || '')
+        formData.append('is_active', this.form.is_active ? '1' : '0')
+
+        if (this.form.icon_file) {
+          formData.append('icon', this.form.icon_file)
         }
 
         if (this.isEdit) {
-          await this.$axios.put(
+          formData.append('_method', 'PUT')
+
+          await this.$axios.post(
             `/admin/government-exams/${this.form.id}`,
-            payload
+            formData
           )
 
           this.notify('Government exam updated successfully')
         } else {
           await this.$axios.post(
             '/admin/government-exams',
-            payload
+            formData
           )
 
           this.notify('Government exam created successfully')
         }
 
-        this.dialog = false
+        this.closeExamDialog()
         await this.loadExams()
       } catch (error) {
         console.error('Save exam error:', error)
-        this.notify(
-          error.response?.data?.message || 'Failed to save exam',
-          'error'
-        )
+
+        const errors = error.response?.data?.errors
+        const message = errors
+          ? Object.values(errors).flat().join('\n')
+          : (error.response?.data?.message || 'Failed to save exam')
+
+        this.notify(message, 'error')
       } finally {
         this.saving = false
       }

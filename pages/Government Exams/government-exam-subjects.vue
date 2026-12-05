@@ -1,4 +1,3 @@
-
 <template>
   <div>
     <div class="mb-6">
@@ -77,6 +76,21 @@
         class="dark-table"
         :items-per-page="15"
       >
+        <template #item.icon="{ item }">
+          <v-img
+            v-if="item.icon"
+            :src="item.icon"
+            width="48"
+            height="48"
+            contain
+            class="rounded"
+          />
+
+          <v-icon v-else size="32" color="grey">
+            mdi-book-open-page-variant
+          </v-icon>
+        </template>
+
         <template #item.exam="{ item }">
           <div>
             <div class="font-weight-medium">
@@ -159,6 +173,35 @@
               :rules="[v => !!(v && v.trim()) || 'Subject name is required']"
             />
 
+            <!-- Subject Image -->
+            <div class="mb-4">
+              <div class="text-subtitle-2 mb-2">
+                Subject Image
+              </div>
+
+              <v-img
+                v-if="form.icon_preview || form.existing_icon"
+                :src="form.icon_preview || form.existing_icon"
+                max-width="180"
+                max-height="140"
+                contain
+                class="mb-3 rounded"
+              />
+
+              <v-file-input
+                v-model="form.icon_file"
+                label="Upload Subject Image"
+                accept="image/png,image/jpeg,image/webp"
+                prepend-icon="mdi-image"
+                outlined
+                dense
+                show-size
+                clearable
+                class="dark-field"
+                @change="onSubjectImageSelected"
+              />
+            </div>
+
             <v-textarea
               v-model="form.description"
               label="Description"
@@ -233,10 +276,14 @@ export default {
         name: '',
         description: '',
         sort_order: 0,
-        is_active: true
+        is_active: true,
+        icon_file: null,
+        existing_icon: null,
+        icon_preview: null
       },
 
       headers: [
+        { text: 'Image', value: 'icon', sortable: false, width: 90 },
         { text: 'ID', value: 'id', width: 70 },
         { text: 'Subject Name', value: 'name' },
         { text: 'Government Exam', value: 'exam' },
@@ -251,6 +298,12 @@ export default {
   mounted () {
     this.loadExams()
     this.loadSubjects()
+  },
+
+  beforeDestroy () {
+    if (this.form.icon_preview) {
+      URL.revokeObjectURL(this.form.icon_preview)
+    }
   },
 
   methods: {
@@ -311,14 +364,36 @@ export default {
       }
     },
 
+    onSubjectImageSelected (file) {
+      if (this.form.icon_preview) {
+        URL.revokeObjectURL(this.form.icon_preview)
+        this.form.icon_preview = null
+      }
+
+      if (!file) {
+        this.form.icon_file = null
+        return
+      }
+
+      this.form.icon_file = file
+      this.form.icon_preview = URL.createObjectURL(file)
+    },
+
     resetForm () {
+      if (this.form.icon_preview) {
+        URL.revokeObjectURL(this.form.icon_preview)
+      }
+
       this.form = {
         id: null,
         government_exam_id: this.filterExamId || null,
         name: '',
         description: '',
         sort_order: 0,
-        is_active: true
+        is_active: true,
+        icon_file: null,
+        existing_icon: null,
+        icon_preview: null
       }
 
       if (this.$refs.subjectForm) {
@@ -341,13 +416,20 @@ export default {
         name: subject.name || '',
         description: subject.description || '',
         sort_order: subject.sort_order || 0,
-        is_active: !!subject.is_active
+        is_active: !!subject.is_active,
+        icon_file: null,
+        existing_icon: subject.icon || null,
+        icon_preview: null
       }
 
       this.dialog = true
     },
 
     closeDialog () {
+      if (this.form.icon_preview) {
+        URL.revokeObjectURL(this.form.icon_preview)
+      }
+
       this.dialog = false
       this.resetForm()
     },
@@ -360,25 +442,47 @@ export default {
       try {
         this.saving = true
 
-        const payload = {
-          government_exam_id: this.form.government_exam_id,
-          name: this.form.name.trim(),
-          description: this.form.description || null,
-          sort_order: Number(this.form.sort_order) || 0,
-          is_active: this.form.is_active
+        const formData = new FormData()
+
+        formData.append(
+          'government_exam_id',
+          this.form.government_exam_id
+        )
+
+        formData.append('name', this.form.name.trim())
+
+        formData.append(
+          'description',
+          this.form.description || ''
+        )
+
+        formData.append(
+          'sort_order',
+          Number(this.form.sort_order) || 0
+        )
+
+        formData.append(
+          'is_active',
+          this.form.is_active ? '1' : '0'
+        )
+
+        if (this.form.icon_file) {
+          formData.append('icon', this.form.icon_file)
         }
 
         let response
 
         if (this.isEdit) {
-          response = await this.$axios.put(
+          formData.append('_method', 'PUT')
+
+          response = await this.$axios.post(
             `/admin/government-exam-subjects/${this.form.id}`,
-            payload
+            formData
           )
         } else {
           response = await this.$axios.post(
             '/admin/government-exam-subjects',
-            payload
+            formData
           )
         }
 
@@ -387,9 +491,7 @@ export default {
           response.data.message || 'Subject saved successfully'
         )
 
-        this.dialog = false
-        this.resetForm()
-
+        this.closeDialog()
         await this.loadSubjects()
       } catch (error) {
         console.error('Failed to save subject:', error.response || error)
@@ -399,6 +501,7 @@ export default {
 
         if (data && data.errors) {
           const firstField = Object.keys(data.errors)[0]
+
           if (firstField && data.errors[firstField].length) {
             message = data.errors[firstField][0]
           }
