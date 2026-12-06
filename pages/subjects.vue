@@ -393,14 +393,27 @@ export default {
   },
 
   computed: {
+
     filteredGrades () {
       if (!this.form.grade_category) {
         return []
       }
 
+      // Map frontend categories to database categories
+      const categoryMap = {
+        scholarship: 'primary',
+        ol: 'ol',
+        al: 'al'
+      }
+
+      const selectedCategory = categoryMap[this.form.grade_category]
+
       return this.grades.filter((grade) => {
-        const category = grade.category || grade.grade_category
-        return category === this.form.grade_category
+        const gradeCategory = String(
+          grade.category || grade.grade_category || ''
+        ).toLowerCase()
+
+        return gradeCategory === selectedCategory
       })
     },
 
@@ -592,23 +605,32 @@ export default {
      * When category changes, clear grades that no longer belong to it,
      * and clear A/L streams if the new category is not A/L.
      */
+
     onCategoryChange () {
-      const allowedIds = this.grades
-        .filter(
-          g =>
-            (g.category || g.grade_category) === this.form.grade_category
-        )
-        .map(g => g.id)
-
-      const stillValid = this.form.grade_ids.every(id =>
-        allowedIds.includes(id)
-      )
-
-      if (!stillValid) {
-        this.form.grade_ids = []
+      const categoryMap = {
+        scholarship: 'primary',
+        ol: 'ol',
+        al: 'al'
       }
 
-      // Clear A/L streams when switching to another category.
+      const selectedCategory = categoryMap[this.form.grade_category]
+
+      const allowedIds = this.grades
+        .filter((grade) => {
+          const gradeCategory = String(
+            grade.category || grade.grade_category || ''
+          ).toLowerCase()
+
+          return gradeCategory === selectedCategory
+        })
+        .map(grade => grade.id)
+
+      // Remove grades that do not belong to selected category
+      this.form.grade_ids = this.form.grade_ids.filter(
+        id => allowedIds.includes(id)
+      )
+
+      // Clear A/L streams when category is not A/L
       if (this.form.grade_category !== 'al') {
         this.form.al_streams = []
       }
