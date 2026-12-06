@@ -824,6 +824,9 @@ export default {
 
       questions: [],
 
+      // Track the original position of the question being edited
+      editingQuestionIndex: null,
+
       currentQuestion: {
         question_text: '',
         image_url: null,
@@ -923,7 +926,9 @@ export default {
     },
 
     currentQuestionNumber () {
-      return this.questions.length + 1
+      return this.editingQuestionIndex !== null
+        ? this.editingQuestionIndex + 1
+        : this.questions.length + 1
     },
 
     progressPercentage () {
@@ -1575,6 +1580,13 @@ export default {
     editQuestion (index) {
       const question = this.questions[index]
 
+      if (!question) {
+        return
+      }
+
+      // Remember the original question position
+      this.editingQuestionIndex = index
+
       this.currentQuestion = {
         question_text: question.question_text,
 
@@ -1596,7 +1608,9 @@ export default {
         explanation: question.explanation || ''
       }
 
-      this.questions.splice(index, 1)
+      // IMPORTANT:
+      // Do not remove the question from the array.
+      // Keep its original position.
 
       this.showSuccess('Question loaded for editing.')
 
@@ -1624,7 +1638,11 @@ export default {
         return
       }
 
+      const isEditing = this.editingQuestionIndex !== null
+
+      // Check question limit only when adding a new question
       if (
+        !isEditing &&
         this.questions.length >= Number(this.paper.total_questions)
       ) {
         this.showError(
@@ -1633,15 +1651,43 @@ export default {
         return
       }
 
-      const question = this.buildQuestionObject(
-        this.questions.length + 1
-      )
+      if (isEditing) {
+        // Update the existing question at its original position
+        const index = this.editingQuestionIndex
+        const existingQuestion = this.questions[index]
 
-      this.questions.push(question)
+        const updatedQuestion = {
+          ...this.buildQuestionObject(index + 1),
 
-      this.showSuccess('Question added successfully.')
+          // Preserve original identifiers
+          temp_id: existingQuestion.temp_id,
+          id: existingQuestion.id,
+          question_number: existingQuestion.question_number
+        }
+
+        this.$set(this.questions, index, updatedQuestion)
+
+        this.showSuccess('Question updated successfully.')
+      } else {
+        // Add a new question at the end
+        const question = this.buildQuestionObject(
+          this.questions.length + 1
+        )
+
+        this.questions.push(question)
+
+        this.showSuccess('Question added successfully.')
+      }
+
+      // Reset editing state
+      this.editingQuestionIndex = null
 
       this.clearCurrentQuestion()
+
+      // Update question numbers without changing order
+      this.questions.forEach((question, index) => {
+        question.question_number = index + 1
+      })
     },
 
     // =====================================================
@@ -1674,7 +1720,10 @@ export default {
           return
         }
 
+        const isEditing = this.editingQuestionIndex !== null
+
         if (
+          !isEditing &&
           this.questions.length >= Number(this.paper.total_questions)
         ) {
           this.showError(
@@ -1683,13 +1732,35 @@ export default {
           return
         }
 
-        const question = this.buildQuestionObject(
-          this.questions.length + 1
-        )
+        if (isEditing) {
+          // Update question at original position
+          const index = this.editingQuestionIndex
+          const existingQuestion = this.questions[index]
 
-        this.questions.push(question)
+          const updatedQuestion = {
+            ...this.buildQuestionObject(index + 1),
+            temp_id: existingQuestion.temp_id,
+            id: existingQuestion.id,
+            question_number: existingQuestion.question_number
+          }
+
+          this.$set(this.questions, index, updatedQuestion)
+        } else {
+          // Add new question
+          const question = this.buildQuestionObject(
+            this.questions.length + 1
+          )
+
+          this.questions.push(question)
+        }
+
+        this.editingQuestionIndex = null
 
         this.clearCurrentQuestion()
+
+        this.questions.forEach((question, index) => {
+          question.question_number = index + 1
+        })
       }
 
       if (this.questions.length === 0) {
@@ -1825,6 +1896,8 @@ export default {
     // CLEAR CURRENT QUESTION
     // =====================================================
     clearCurrentQuestion () {
+      this.editingQuestionIndex = null
+
       this.currentQuestion = {
         question_text: '',
         image_url: null,
