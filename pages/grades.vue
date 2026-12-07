@@ -1,3 +1,4 @@
+
 <template>
   <div>
     <div class="mb-6">
@@ -5,7 +6,7 @@
         Grades
       </h1>
       <p class="page-subtitle">
-        Manage the grade levels available across the platform.
+        Manage grade levels, MCQ time limits and question counts.
       </p>
     </div>
 
@@ -41,8 +42,23 @@
         :loading="loading"
         class="dark-table"
       >
+        <template #item.mcq_duration_minutes="{ item }">
+          <v-chip small color="blue" outlined>
+            {{ item.mcq_duration_minutes }} Minutes
+          </v-chip>
+        </template>
+
+        <template #item.mcq_question_count="{ item }">
+          <v-chip small color="purple" outlined>
+            {{ item.mcq_question_count }} Questions
+          </v-chip>
+        </template>
+
         <template #item.is_active="{ item }">
-          <v-chip small :class="item.is_active ? 'chip-green' : 'chip-red'">
+          <v-chip
+            small
+            :class="item.is_active ? 'chip-green' : 'chip-red'"
+          >
             {{ item.is_active ? 'Active' : 'Inactive' }}
           </v-chip>
         </template>
@@ -69,7 +85,8 @@
       </v-data-table>
     </v-card>
 
-    <v-dialog v-model="createDialog" max-width="600">
+    <!-- Create / Edit Grade Dialog -->
+    <v-dialog v-model="createDialog" max-width="650">
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
           {{ form.id ? 'Edit Grade' : 'Create Grade' }}
@@ -93,11 +110,43 @@
             class="dark-field"
           />
 
+          <v-divider class="my-4" />
+
+          <h3 class="mb-3">
+            MCQ Quiz Settings
+          </h3>
+
+          <v-text-field
+            v-model.number="form.mcq_duration_minutes"
+            label="MCQ Time Limit (Minutes)"
+            type="number"
+            min="1"
+            max="300"
+            outlined
+            required
+            class="dark-field"
+            hint="Time allowed for each quiz level"
+            persistent-hint
+          />
+
+          <v-text-field
+            v-model.number="form.mcq_question_count"
+            label="MCQ Question Count"
+            type="number"
+            min="1"
+            max="200"
+            outlined
+            required
+            class="dark-field mt-4"
+            hint="Number of questions assigned to each quiz level"
+            persistent-hint
+          />
+
           <v-switch
             v-model="form.is_active"
             label="Active"
             color="#22D3EE"
-            class="dark-switch"
+            class="dark-switch mt-4"
           />
         </v-card-text>
 
@@ -108,7 +157,11 @@
             Cancel
           </v-btn>
 
-          <v-btn class="save-btn" :loading="saving" @click="saveGrade">
+          <v-btn
+            class="save-btn"
+            :loading="saving"
+            @click="saveGrade"
+          >
             Save
           </v-btn>
         </v-card-actions>
@@ -142,6 +195,8 @@ export default {
         name: '',
         category: '',
         sort_order: 0,
+        mcq_duration_minutes: 45,
+        mcq_question_count: 40,
         is_active: true
       },
 
@@ -149,7 +204,8 @@ export default {
         { text: 'ID', value: 'id' },
         { text: 'Name', value: 'name' },
         { text: 'Category', value: 'category' },
-
+        { text: 'MCQ Time', value: 'mcq_duration_minutes' },
+        { text: 'Questions', value: 'mcq_question_count' },
         { text: 'Status', value: 'is_active' },
         { text: 'Actions', value: 'actions', sortable: false }
       ]
@@ -172,7 +228,6 @@ export default {
         this.loading = true
 
         const response = await this.$axios.get('/admin/grades')
-
         this.grades = response.data.data
       } catch (error) {
         console.error('Failed to load grades:', error)
@@ -192,8 +247,11 @@ export default {
         name: '',
         category: '',
         sort_order: 0,
+        mcq_duration_minutes: 45,
+        mcq_question_count: 40,
         is_active: true
       }
+
       this.createDialog = true
     },
 
@@ -203,8 +261,11 @@ export default {
         name: grade.name,
         category: grade.category,
         sort_order: grade.sort_order,
+        mcq_duration_minutes: Number(grade.mcq_duration_minutes || 45),
+        mcq_question_count: Number(grade.mcq_question_count || 40),
         is_active: !!grade.is_active
       }
+
       this.createDialog = true
     },
 
@@ -219,20 +280,49 @@ export default {
         return
       }
 
+      if (
+        !Number.isInteger(this.form.mcq_duration_minutes) ||
+        this.form.mcq_duration_minutes < 1 ||
+        this.form.mcq_duration_minutes > 300
+      ) {
+        alert('MCQ time must be between 1 and 300 minutes')
+        return
+      }
+
+      if (
+        !Number.isInteger(this.form.mcq_question_count) ||
+        this.form.mcq_question_count < 1 ||
+        this.form.mcq_question_count > 200
+      ) {
+        alert('Question count must be between 1 and 200')
+        return
+      }
+
       this.saving = true
 
       try {
+        const payload = {
+          name: this.form.name.trim(),
+          category: this.form.category,
+          sort_order: this.form.sort_order,
+          mcq_duration_minutes: this.form.mcq_duration_minutes,
+          mcq_question_count: this.form.mcq_question_count,
+          is_active: this.form.is_active
+        }
+
         if (this.form.id) {
           await this.$axios.put(
             `/admin/grades/${this.form.id}`,
-            this.form
+            payload
           )
+
           alert('Grade updated successfully')
         } else {
           await this.$axios.post(
             '/admin/grades',
-            this.form
+            payload
           )
+
           alert('Grade created successfully')
         }
 
@@ -241,7 +331,11 @@ export default {
       } catch (error) {
         console.error('Failed to save grade:', error)
 
-        if (error.response?.data?.message) {
+        if (error.response?.data?.errors) {
+          const errors = error.response.data.errors
+          const firstError = Object.values(errors)[0]
+          alert(firstError[0])
+        } else if (error.response?.data?.message) {
           alert(error.response.data.message)
         } else {
           alert('Failed to save grade')
