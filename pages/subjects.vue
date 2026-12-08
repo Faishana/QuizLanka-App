@@ -110,6 +110,18 @@
         <template #item.actions="{ item }">
           <v-btn
             x-small
+            color="primary"
+            class="mr-2"
+            @click="viewLessons(item)"
+          >
+            <v-icon left x-small>
+              mdi-book-open-variant
+            </v-icon>
+            Lessons
+          </v-btn>
+
+          <v-btn
+            x-small
             class="edit-btn mr-2"
             @click="editSubject(item)"
           >
@@ -538,6 +550,26 @@ export default {
 
         this.notify('error', msg)
       }
+    },
+
+    viewLessons (subject) {
+      const gradeId = this.$route.query.grade
+
+      if (!gradeId) {
+        this.notify(
+          'error',
+          'Please open Subjects from a specific Grade first.'
+        )
+        return
+      }
+
+      this.$router.push({
+        path: '/lessons',
+        query: {
+          grade_id: gradeId,
+          subject_id: subject.id
+        }
+      })
     },
 
     closeGradeMenu () {

@@ -111,7 +111,8 @@ export default {
           title: 'EDUCATION',
           items: [
             { title: 'Grades', to: '/grades', icon: 'mdi-school-outline' },
-            { title: 'Subjects', to: '/subjects', icon: 'mdi-book-open-page-variant-outline' }
+            { title: 'Subjects', to: '/subjects', icon: 'mdi-book-open-page-variant-outline' },
+            { title: 'Lessons', to: '/lessons', icon: 'mdi-book-education-outline' }
           ]
         },
         {

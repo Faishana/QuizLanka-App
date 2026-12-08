@@ -238,7 +238,18 @@ export default {
     },
 
     viewSubjects (grade) {
-      this.$router.push(`/admin/subjects?grade=${grade.id}`)
+      if (grade.category === 'gov') {
+        this.$router.push({
+          path: '/Government%20Exams/government-exam-subjects'
+        })
+      } else {
+        this.$router.push({
+          path: '/subjects',
+          query: {
+            grade: grade.id
+          }
+        })
+      }
     },
 
     openCreateDialog () {
