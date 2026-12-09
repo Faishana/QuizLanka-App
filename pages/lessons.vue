@@ -12,7 +12,9 @@
           <v-icon>mdi-arrow-left</v-icon>
         </v-btn>
 
-        <h1 class="page-title">Lesson Management</h1>
+        <h1 class="page-title">
+          Lesson Management
+        </h1>
       </div>
 
       <p class="page-subtitle">
@@ -20,14 +22,15 @@
       </p>
     </div>
 
-    <!-- Grade and Subject Selection -->
+    <!-- Grade, Stream and Subject Selection -->
     <v-card class="panel-card mb-4" flat>
       <v-card-text>
         <v-row>
+          <!-- Grade -->
           <v-col cols="12" sm="6">
             <v-select
               v-model="gradeId"
-              :items="grades"
+              :items="filteredGrades"
               item-text="name"
               item-value="id"
               label="Select Grade"
@@ -41,6 +44,28 @@
             />
           </v-col>
 
+          <!-- A/L Stream (only for A/L grades) -->
+          <v-col
+            v-if="isAlGrade"
+            cols="12"
+            sm="6"
+          >
+            <v-select
+              v-model="alStream"
+              :items="alStreams"
+              item-text="name"
+              item-value="value"
+              label="Select A/L Stream"
+              placeholder="Choose your A/L stream"
+              outlined
+              clearable
+              hide-details
+              class="dark-field"
+              @change="onStreamChange"
+            />
+          </v-col>
+
+          <!-- Subject -->
           <v-col cols="12" sm="6">
             <v-select
               v-model="subjectId"
@@ -53,7 +78,7 @@
               clearable
               hide-details
               class="dark-field"
-              :disabled="!gradeId"
+              :disabled="!gradeId || (isAlGrade && !alStream)"
               :loading="subjectsLoading"
               @change="onSubjectChange"
             />
@@ -62,12 +87,29 @@
 
         <div v-if="grade && subject" class="d-flex flex-wrap mt-2">
           <v-chip small color="primary" outlined class="mr-2">
-            <v-icon left small>mdi-school</v-icon>
+            <v-icon left small>
+              mdi-school
+            </v-icon>
             {{ grade.name }}
           </v-chip>
 
+          <v-chip
+            v-if="isAlGrade && selectedStreamName"
+            small
+            color="info"
+            outlined
+            class="mr-2"
+          >
+            <v-icon left small>
+              mdi-transit-connection-variant
+            </v-icon>
+            {{ selectedStreamName }}
+          </v-chip>
+
           <v-chip small color="success" outlined>
-            <v-icon left small>mdi-book-open-variant</v-icon>
+            <v-icon left small>
+              mdi-book-open-variant
+            </v-icon>
             {{ subject.name }}
           </v-chip>
         </div>
@@ -91,7 +133,9 @@
           :disabled="!grade || !subject"
           @click="openCreateDialog"
         >
-          <v-icon left size="18">mdi-plus</v-icon>
+          <v-icon left size="18">
+            mdi-plus
+          </v-icon>
           Add Lesson
         </v-btn>
       </v-card-title>
@@ -143,7 +187,9 @@
             :loading="loading"
             @click="loadLessons"
           >
-            <v-icon left small>mdi-refresh</v-icon>
+            <v-icon left small>
+              mdi-refresh
+            </v-icon>
             Refresh
           </v-btn>
         </div>
@@ -213,7 +259,9 @@
                     color="primary"
                     @click="editLesson(lesson)"
                   >
-                    <v-icon small>mdi-pencil</v-icon>
+                    <v-icon small>
+                      mdi-pencil
+                    </v-icon>
                   </v-btn>
 
                   <v-btn
@@ -222,7 +270,9 @@
                     color="error"
                     @click="deleteLesson(lesson)"
                   >
-                    <v-icon small>mdi-delete</v-icon>
+                    <v-icon small>
+                      mdi-delete
+                    </v-icon>
                   </v-btn>
                 </div>
               </v-list-item-action>
@@ -236,7 +286,9 @@
             mdi-book-open-page-variant-outline
           </v-icon>
 
-          <h3 class="mt-4 mb-2">No Lessons Found</h3>
+          <h3 class="mt-4 mb-2">
+            No Lessons Found
+          </h3>
 
           <p class="grey--text">
             <template v-if="!grade || !subject">
@@ -252,7 +304,9 @@
             :disabled="!grade || !subject"
             @click="openCreateDialog"
           >
-            <v-icon left small>mdi-plus</v-icon>
+            <v-icon left small>
+              mdi-plus
+            </v-icon>
             Add First Lesson
           </v-btn>
         </div>
@@ -271,7 +325,7 @@
 
           <v-spacer />
 
-          <v-btn icon small @click="closeDialog" :disabled="saving">
+          <v-btn icon small :disabled="saving" @click="closeDialog">
             <v-icon>mdi-close</v-icon>
           </v-btn>
         </v-card-title>
@@ -284,6 +338,15 @@
               outlined
               readonly
               class="dark-field mt-3"
+            />
+
+            <v-text-field
+              v-if="isAlGrade && selectedStreamName"
+              :value="selectedStreamName"
+              label="A/L Stream"
+              outlined
+              readonly
+              class="dark-field"
             />
 
             <v-text-field
@@ -392,6 +455,7 @@ export default {
 
       gradeId: null,
       subjectId: null,
+      alStream: null,
 
       grade: null,
       subject: null,
@@ -401,6 +465,14 @@ export default {
 
       gradesLoading: false,
       subjectsLoading: false,
+
+      alStreams: [
+        { name: 'Biological Science', value: 'bio' },
+        { name: 'Physical Science / Mathematics', value: 'maths' },
+        { name: 'Technology', value: 'technology' },
+        { name: 'Arts', value: 'arts' },
+        { name: 'Commerce', value: 'commerce' }
+      ],
 
       terms: [],
       lessons: [],
@@ -420,6 +492,33 @@ export default {
   },
 
   computed: {
+    filteredGrades () {
+      return this.grades.filter((grade) => {
+        const category = String(
+          grade.category || grade.grade_category || ''
+        ).toLowerCase()
+
+        return category !== 'gov'
+      })
+    },
+
+    isAlGrade () {
+      if (!this.grade) { return false }
+
+      const category = String(
+        this.grade.category || this.grade.grade_category || ''
+      ).toLowerCase()
+
+      return category === 'al'
+    },
+
+    selectedStreamName () {
+      const stream = this.alStreams.find(
+        item => item.value === this.alStream
+      )
+      return stream ? stream.name : ''
+    },
+
     selectedTerm () {
       return this.terms[this.activeTab] || null
     }
@@ -433,6 +532,8 @@ export default {
     this.subjectId = this.$route.query.subject_id
       ? Number(this.$route.query.subject_id)
       : null
+
+    this.alStream = this.$route.query.al_stream || null
 
     this.initializePage()
   },
@@ -474,21 +575,33 @@ export default {
         this.loadTerms()
       ])
 
-      // If opened from a specific Grade
       if (this.gradeId) {
-        this.grade = this.grades.find(
+        this.grade = this.filteredGrades.find(
           item => Number(item.id) === Number(this.gradeId)
         ) || null
 
-        if (this.grade) {
-          await this.loadGradeSubjects()
-        } else {
+        if (!this.grade) {
           this.gradeId = null
           this.subjectId = null
+          this.alStream = null
+          return
         }
+
+        // Restore A/L stream from URL if available
+        if (this.isAlGrade) {
+          this.alStream = this.alStream || null
+
+          // Wait until a stream is selected
+          if (!this.alStream) {
+            this.subjectId = null
+            this.subject = null
+            return
+          }
+        }
+
+        await this.loadGradeSubjects()
       }
 
-      // If opened from a specific Subject
       if (this.gradeId && this.subjectId) {
         this.subject = this.gradeSubjects.find(
           item => Number(item.id) === Number(this.subjectId)
@@ -529,18 +642,41 @@ export default {
         return
       }
 
+      if (this.isAlGrade && !this.alStream) {
+        this.gradeSubjects = []
+        return
+      }
+
       try {
         this.subjectsLoading = true
 
-        const response = await this.$axios.get(
-          `/admin/grades/${this.gradeId}/lesson-subjects`
-        )
+        let response
+
+        if (this.isAlGrade) {
+          response = await this.$axios.get(
+            `/admin/grades/${this.gradeId}/subjects`,
+            {
+              params: {
+                al_stream: this.alStream
+              }
+            }
+          )
+        } else {
+          response = await this.$axios.get(
+            `/admin/grades/${this.gradeId}/lesson-subjects`
+          )
+        }
 
         this.gradeSubjects = this.getResponseData(response)
       } catch (error) {
         console.error('Failed to load grade subjects:', error)
+
         this.gradeSubjects = []
-        this.notify('error', 'Failed to load subjects for this grade.')
+
+        this.notify(
+          'error',
+          'Failed to load subjects for this grade and stream.'
+        )
       } finally {
         this.subjectsLoading = false
       }
@@ -549,18 +685,41 @@ export default {
     async onGradeChange (value) {
       this.gradeId = value ? Number(value) : null
 
-      this.grade = this.grades.find(
+      this.grade = this.filteredGrades.find(
         item => Number(item.id) === Number(this.gradeId)
       ) || null
 
-      // Reset previous subject and lessons
+      // Reset previous selections
+      this.subjectId = null
+      this.subject = null
+      this.alStream = null
+      this.gradeSubjects = []
+      this.lessons = []
+      this.termCounts = {}
+
+      if (!this.gradeId || !this.grade) {
+        return
+      }
+
+      // A/L grades: wait until stream is selected
+      if (this.isAlGrade) {
+        return
+      }
+
+      // Normal school grades
+      await this.loadGradeSubjects()
+    },
+
+    async onStreamChange (value) {
+      this.alStream = value || null
+
       this.subjectId = null
       this.subject = null
       this.gradeSubjects = []
       this.lessons = []
       this.termCounts = {}
 
-      if (!this.gradeId) {
+      if (!this.gradeId || !this.alStream) {
         return
       }
 

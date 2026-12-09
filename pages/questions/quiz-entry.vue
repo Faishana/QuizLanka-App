@@ -89,8 +89,8 @@
               <v-col cols="12" md="4">
                 <v-text-field
                   v-model="quiz.topic"
-                  label="Topic / Lesson (optional)"
-                  placeholder="Example: Unit 4"
+                  label="Topic (optional)"
+                  placeholder="Example: Chemical Bonding"
                   outlined
                   dense
                   hide-details
@@ -185,6 +185,52 @@
                 />
               </v-col>
 
+              <!-- Term Selection -->
+              <v-col
+                v-if="quiz.grade_id && quiz.subject_id && !isGovGrade"
+                cols="12"
+                :md="isAlGrade ? 3 : 4"
+              >
+                <v-select
+                  v-model="quiz.exam_term_id"
+                  :items="terms"
+                  item-text="name"
+                  item-value="id"
+                  label="Select Term"
+                  placeholder="Choose Term"
+                  outlined
+                  dense
+                  hide-details
+                  class="dark-field"
+                  :loading="loadingTerms"
+                  :disabled="loadingTerms || !terms.length"
+                  no-data-text="No terms available"
+                />
+              </v-col>
+
+              <!-- Lesson Selection -->
+              <v-col
+                v-if="quiz.exam_term_id && !isGovGrade"
+                cols="12"
+                :md="isAlGrade ? 3 : 5"
+              >
+                <v-select
+                  v-model="quiz.lesson_id"
+                  :items="lessons"
+                  item-text="title"
+                  item-value="id"
+                  label="Select Lesson"
+                  placeholder="Choose Lesson"
+                  outlined
+                  dense
+                  hide-details
+                  class="dark-field"
+                  :loading="loadingLessons"
+                  :disabled="loadingLessons || !lessons.length"
+                  no-data-text="No lessons available for this term"
+                />
+              </v-col>
+
               <v-col cols="12" :md="isAlGrade ? 3 : 4">
                 <v-select
                   v-model="quiz.medium"
@@ -192,21 +238,6 @@
                   item-text="text"
                   item-value="value"
                   label="Medium"
-                  outlined
-                  dense
-                  hide-details
-                  class="dark-field"
-                />
-              </v-col>
-
-              <v-col cols="12" md="4">
-                <v-text-field
-                  v-model.number="quiz.time_limit_minutes"
-                  type="number"
-                  min="1"
-                  max="600"
-                  label="Time limit"
-                  suffix="minutes"
                   outlined
                   dense
                   hide-details
@@ -485,14 +516,14 @@
                 <v-chip v-if="subjectName" x-small class="meta-chip chip-violet">
                   {{ subjectName }}
                 </v-chip>
+                <v-chip v-if="termName" x-small class="meta-chip chip-violet">
+                  {{ termName }}
+                </v-chip>
+                <v-chip v-if="lessonName" x-small class="meta-chip chip-violet">
+                  {{ lessonName }}
+                </v-chip>
                 <v-chip v-if="quiz.medium" x-small class="meta-chip chip-green">
                   {{ mediumName }}
-                </v-chip>
-                <v-chip v-if="quiz.time_limit_minutes" x-small class="meta-chip chip-neutral">
-                  <v-icon left x-small>
-                    mdi-clock-outline
-                  </v-icon>
-                  {{ quiz.time_limit_minutes }} min
                 </v-chip>
               </div>
 
@@ -715,10 +746,11 @@ const emptyQuiz = () => ({
   grade_id: null,
   al_stream: null,
   subject_id: null,
+  exam_term_id: null,
+  lesson_id: null,
   government_exam_id: null,
   government_exam_subject_id: null,
   medium: 'si',
-  time_limit_minutes: 30,
   target_questions: 10,
   shuffle_questions: true
 })
@@ -732,6 +764,8 @@ export default {
       uploadingImage: false,
       loadingGrades: false,
       loadingSubjects: false,
+      loadingTerms: false,
+      loadingLessons: false,
       loadingGovernmentExams: false,
       loadingGovernmentSubjects: false,
 
@@ -748,6 +782,8 @@ export default {
 
       grades: [],
       subjects: [],
+      terms: [],
+      lessons: [],
       governmentExams: [],
       governmentExamSubjects: [],
 
@@ -796,8 +832,6 @@ export default {
       return /grade\s*(12|13)\b/i.test(grade.name || '')
     },
 
-    // CHANGED: Government Exam detection is now based on the selected
-    // grade's category/slug. Grade ID 10 is always treated as Government Exams.
     isGovGrade () {
       const grade = this.grades.find(
         item => Number(item.id) === Number(this.quiz.grade_id)
@@ -816,7 +850,6 @@ export default {
       )
     },
 
-    // Dynamic option keys: A–E for A/L only, otherwise A–D.
     optionKeys () {
       return this.isAlGrade && !this.isGovGrade
         ? ['A', 'B', 'C', 'D', 'E']
@@ -876,6 +909,21 @@ export default {
       return subject ? subject.name : ''
     },
 
+    termName () {
+      const term = this.terms.find(
+        item => String(item.id) === String(this.quiz.exam_term_id)
+      )
+      return term ? term.name : ''
+    },
+
+    lessonName () {
+      const lesson = this.lessons.find(
+        item => String(item.id) === String(this.quiz.lesson_id)
+      )
+
+      return lesson ? lesson.title : ''
+    },
+
     mediumName () {
       const medium = this.mediums.find(
         item => item.value === this.quiz.medium
@@ -901,10 +949,14 @@ export default {
 
       this.quiz.al_stream = null
       this.quiz.subject_id = null
+      this.quiz.exam_term_id = null
+      this.quiz.lesson_id = null
       this.quiz.government_exam_id = null
       this.quiz.government_exam_subject_id = null
 
       this.subjects = []
+      this.terms = []
+      this.lessons = []
       this.governmentExams = []
       this.governmentExamSubjects = []
 
@@ -936,6 +988,45 @@ export default {
       if (this.loadingQuiz) { return }
 
       this.quiz.subject_id = null
+      this.quiz.exam_term_id = null
+      this.quiz.lesson_id = null
+      this.terms = []
+      this.lessons = []
+    },
+
+    'quiz.subject_id' (newValue, oldValue) {
+      if (String(newValue) === String(oldValue)) { return }
+      if (this.loadingQuiz) { return }
+
+      this.quiz.exam_term_id = null
+      this.quiz.lesson_id = null
+      this.terms = []
+      this.lessons = []
+
+      if (newValue && this.quiz.grade_id && !this.isGovGrade) {
+        this.loadTerms()
+      }
+    },
+
+    'quiz.exam_term_id' (newValue, oldValue) {
+      if (String(newValue) === String(oldValue)) { return }
+      if (this.loadingQuiz) { return }
+
+      this.quiz.lesson_id = null
+      this.lessons = []
+
+      if (
+        newValue &&
+        this.quiz.grade_id &&
+        this.quiz.subject_id &&
+        !this.isGovGrade
+      ) {
+        this.loadLessons(
+          this.quiz.grade_id,
+          this.quiz.subject_id,
+          newValue
+        )
+      }
     },
 
     // Keep the correct answer valid when switching between O/L and A/L.
@@ -1029,6 +1120,44 @@ export default {
       }
     },
 
+    async loadTerms () {
+      this.loadingTerms = true
+
+      try {
+        const response = await this.$axios.$get('/admin/exam-terms')
+        this.terms = this.extractRows(response)
+      } catch (error) {
+        console.error('Failed to load terms:', error)
+        this.terms = []
+        this.notify('Failed to load exam terms.', 'error')
+      } finally {
+        this.loadingTerms = false
+      }
+    },
+
+    async loadLessons (gradeId, subjectId, termId) {
+      this.loadingLessons = true
+
+      try {
+        const response = await this.$axios.get('/admin/lessons', {
+          params: {
+            grade_id: gradeId,
+            subject_id: subjectId,
+            term_id: termId,
+            is_active: 1,
+            per_page: 100
+          }
+        })
+
+        this.lessons = response.data?.data?.data || []
+      } catch (error) {
+        console.error('Failed to load lessons:', error)
+        this.lessons = []
+      } finally {
+        this.loadingLessons = false
+      }
+    },
+
     async loadGovernmentExams () {
       try {
         this.loadingGovernmentExams = true
@@ -1103,11 +1232,25 @@ export default {
 
         const govSubject = quizData.government_exam_subject || null
 
-        // CHANGED: Detect Government Exam quizzes (including legacy ones
+        // Detect Government Exam quizzes (including legacy ones
         // with grade_id = NULL) so that grade_id is normalized to 10.
         const isGovernmentExam = Boolean(
           quizData.government_exam_subject_id || govSubject
         )
+
+        // Detect the term from the loaded lesson (if the API provides
+        // the lesson relation with its term). We prefer exam_term_id when
+        // explicitly returned, otherwise fall back to lesson.exam_terms[0].
+        let derivedTermId = quizData.exam_term_id || null
+
+        if (
+          !derivedTermId &&
+          quizData.lesson &&
+          Array.isArray(quizData.lesson.exam_terms) &&
+          quizData.lesson.exam_terms.length
+        ) {
+          derivedTermId = quizData.lesson.exam_terms[0].id
+        }
 
         // Load basic quiz details first.
         this.quiz = {
@@ -1115,12 +1258,13 @@ export default {
           topic: quizData.topic || '',
           description: quizData.description || '',
 
-          // Government Exam quizzes always use grade ID 10.
           grade_id: isGovernmentExam
             ? 10
             : (quizData.grade_id || null),
 
           subject_id: quizData.subject_id || null,
+          exam_term_id: derivedTermId,
+          lesson_id: quizData.lesson_id || null,
 
           government_exam_id: govSubject
             ? govSubject.government_exam_id
@@ -1132,7 +1276,6 @@ export default {
 
           al_stream: quizData.al_stream || null,
           medium: quizData.medium || 'si',
-          time_limit_minutes: Number(quizData.time_limit_minutes || 30),
 
           target_questions: Number(
             quizData.total_questions ||
@@ -1191,6 +1334,18 @@ export default {
           }
         } else if (this.quiz.grade_id) {
           await this.loadSubjects(this.quiz.grade_id)
+
+          if (this.quiz.subject_id) {
+            await this.loadTerms()
+
+            if (this.quiz.exam_term_id) {
+              await this.loadLessons(
+                this.quiz.grade_id,
+                this.quiz.subject_id,
+                this.quiz.exam_term_id
+              )
+            }
+          }
         }
 
         this.editingIndex = null
@@ -1529,8 +1684,6 @@ export default {
 
     /* --------------------------------- Quiz --------------------------------- */
 
-    // CHANGED: Grade is now required for both School and Government Exam
-    // quizzes. Grade ID 10 is reserved for Government Exam quizzes only.
     validateQuiz () {
       const quiz = this.quiz
 
@@ -1569,15 +1722,18 @@ export default {
         if (!quiz.subject_id) {
           return this.fail('Select a subject.')
         }
+
+        if (!quiz.exam_term_id) {
+          return this.fail('Select a term.')
+        }
+
+        if (!quiz.lesson_id) {
+          return this.fail('Select a lesson.')
+        }
       }
 
       if (!quiz.medium) {
         return this.fail('Select the medium.')
-      }
-
-      const minutes = Number(quiz.time_limit_minutes)
-      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 600) {
-        return this.fail('Time limit must be between 1 and 600 minutes.')
       }
 
       if (!this.questions.length) {
@@ -1595,6 +1751,8 @@ export default {
       if (
         this.loadingGrades ||
         this.loadingSubjects ||
+        this.loadingTerms ||
+        this.loadingLessons ||
         this.loadingGovernmentExams ||
         this.loadingGovernmentSubjects
       ) {
@@ -1609,9 +1767,12 @@ export default {
       return false
     },
 
-    // CHANGED: grade_id is always sent (10 for Government Exams, school
+    // grade_id is always sent (10 for Government Exams, school
     // grade ID otherwise). subject_id and government_exam_subject_id remain
-    // mutually exclusive based on the quiz type.
+    // mutually exclusive based on the quiz type. lesson_id is included only
+    // for school quizzes. time_limit_minutes is no longer sent (backend
+    // derives it from the grade setting). exam_term_id is NOT sent because
+    // the term is implied by the selected lesson on the backend.
     buildPayload () {
       return {
         title: this.quiz.title.trim(),
@@ -1627,6 +1788,10 @@ export default {
           ? null
           : Number(this.quiz.subject_id),
 
+        lesson_id: this.isGovGrade
+          ? null
+          : Number(this.quiz.lesson_id),
+
         government_exam_subject_id: this.isGovGrade
           ? Number(this.quiz.government_exam_subject_id)
           : null,
@@ -1636,7 +1801,6 @@ export default {
           : null,
 
         medium: this.quiz.medium,
-        time_limit_minutes: Number(this.quiz.time_limit_minutes),
         shuffle_questions: Boolean(this.quiz.shuffle_questions),
 
         questions: this.questions.map(question => ({
@@ -1759,6 +1923,8 @@ export default {
       this.savedQuizId = null
 
       this.subjects = []
+      this.terms = []
+      this.lessons = []
       this.governmentExams = []
       this.governmentExamSubjects = []
 
