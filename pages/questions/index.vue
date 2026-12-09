@@ -45,10 +45,11 @@
           @input="onSearchInput"
         />
 
+        <!-- Grade (uses filteredGrades — excludes Government grades) -->
         <v-select
           v-model="filters.grade_id"
           class="dark-field filter-select"
-          :items="grades"
+          :items="filteredGrades"
           item-text="name"
           item-value="id"
           label="Grade"
@@ -104,6 +105,42 @@
           clearable
           hide-details
           :loading="loadingSubjects"
+          @change="onSubjectChange"
+        />
+
+        <!-- Term Filter -->
+        <v-select
+          v-if="filters.grade_id && !isGovGrade"
+          v-model="filters.term_id"
+          class="dark-field filter-select"
+          :items="terms"
+          item-text="name"
+          item-value="id"
+          label="Term"
+          dense
+          outlined
+          clearable
+          hide-details
+          :loading="loadingTerms"
+          :disabled="!filters.subject_id"
+          @change="onTermChange"
+        />
+
+        <!-- Lesson Filter (now requires Term to be selected first) -->
+        <v-select
+          v-if="filters.grade_id && filters.subject_id && filters.term_id && !isGovGrade"
+          v-model="filters.lesson_id"
+          class="dark-field filter-select filter-select--wide"
+          :items="lessons"
+          item-text="title"
+          item-value="id"
+          label="Lesson"
+          dense
+          outlined
+          clearable
+          hide-details
+          :loading="loadingLessons"
+          :disabled="!filters.term_id"
           @change="applyFilters"
         />
 
@@ -578,6 +615,47 @@
             class="dark-field"
           />
 
+          <!-- Term & Lesson - Manual Quiz Questions Only -->
+          <template v-if="editForm.manual_quiz_id">
+            <v-row class="mt-3">
+              <!-- Term -->
+              <v-col cols="12" md="6">
+                <v-select
+                  v-model="editForm.term_id"
+                  :items="editTerms"
+                  item-text="name"
+                  item-value="id"
+                  label="Term"
+                  placeholder="Select Term"
+                  outlined
+                  dense
+                  clearable
+                  hide-details
+                  class="dark-field"
+                  @change="onEditTermChange"
+                />
+              </v-col>
+
+              <!-- Lesson -->
+              <v-col cols="12" md="6">
+                <v-select
+                  v-model="editForm.lesson_id"
+                  :items="editLessons"
+                  item-text="title"
+                  item-value="id"
+                  label="Lesson"
+                  placeholder="Select Lesson"
+                  :disabled="!editForm.term_id"
+                  outlined
+                  dense
+                  clearable
+                  hide-details
+                  class="dark-field"
+                />
+              </v-col>
+            </v-row>
+          </template>
+
           <!-- Image -->
           <div class="edit-label mt-5">
             Question image <span class="optional">Optional</span>
@@ -808,7 +886,7 @@ export default {
       saving: false,
       deleting: false,
       processingReview: false,
-      approvingId: null, // per-row approve loading
+      approvingId: null,
       requestId: 0,
 
       questions: [],
@@ -826,6 +904,8 @@ export default {
       filters: {
         grade_id: null,
         subject_id: null,
+        term_id: null,
+        lesson_id: null,
         government_exam_id: null,
         government_exam_subject_id: null,
         medium: null,
@@ -835,10 +915,15 @@ export default {
 
       grades: [],
       subjects: [],
+      terms: [],
+      lessons: [],
+      termCounts: {},
       governmentExams: [],
       governmentExamSubjects: [],
 
       loadingSubjects: false,
+      loadingTerms: false,
+      loadingLessons: false,
       loadingGovernmentExams: false,
       loadingGovernmentSubjects: false,
 
@@ -857,6 +942,9 @@ export default {
       detail: null,
 
       imagePreview: { show: false, url: '' },
+
+      editTerms: [],
+      editLessons: [],
 
       editDialog: false,
       deleteDialog: false,
@@ -881,14 +969,27 @@ export default {
 
       editForm: {
         id: null,
+
+        // Manual Quiz relationship
+        manual_quiz_id: null,
+        grade_id: null,
+        subject_id: null,
+        term_id: null,
+        lesson_id: null,
+
+        // Question details
         question_text: '',
         correct_answer: '',
         medium: 'si',
         difficulty: 'medium',
         explanation: '',
+
+        // Image
         image_file: null,
         existing_image: null,
         preview_image: null,
+
+        // Options
         options: []
       },
 
@@ -906,15 +1007,25 @@ export default {
   },
 
   computed: {
+    // Exclude Government grades from the normal grade filter
+    filteredGrades () {
+      return (this.grades || []).filter(
+        grade => !this.isGovernmentGrade(grade.id)
+      )
+    },
+
     isGovGrade () {
       return this.isGovernmentGrade(this.filters.grade_id)
     },
 
     hasActiveFilters () {
       const f = this.filters
+
       return !!(
         f.grade_id ||
         f.subject_id ||
+        f.term_id ||
+        f.lesson_id ||
         f.government_exam_id ||
         f.government_exam_subject_id ||
         f.medium ||
@@ -929,7 +1040,6 @@ export default {
       return [...this.detail.options].sort((a, b) => a.option_key.localeCompare(b.option_key))
     },
 
-    // Position of the open question inside the current list (for previous / next)
     detailIndex () {
       if (!this.detail) { return -1 }
       return this.questions.findIndex(q => q.id === this.detail.id)
@@ -955,13 +1065,13 @@ export default {
 
   mounted () {
     this.loadLookupData()
+    this.loadTerms()
     this.loadQuestions()
   },
 
   beforeDestroy () {
     clearTimeout(this.searchTimeout)
 
-    // Release any temporary preview URL that may still be open.
     if (this.editForm && this.editForm.preview_image) {
       URL.revokeObjectURL(this.editForm.preview_image)
     }
@@ -990,6 +1100,24 @@ export default {
       }
     },
 
+    async loadTerms () {
+      this.loadingTerms = true
+
+      try {
+        const response = await this.$axios.get('/admin/exam-terms')
+
+        this.terms = response.data.success
+          ? (response.data.data || [])
+          : []
+      } catch (error) {
+        console.error('Load terms error:', error)
+        this.terms = []
+        this.notify('error', 'Unable to load terms')
+      } finally {
+        this.loadingTerms = false
+      }
+    },
+
     isGovernmentGrade (gradeId) {
       if (!gradeId) { return false }
       const grade = this.grades.find(
@@ -1008,9 +1136,14 @@ export default {
 
     async onGradeChange (gradeId) {
       this.filters.subject_id = null
+      this.filters.term_id = null
+      this.filters.lesson_id = null
       this.filters.government_exam_id = null
       this.filters.government_exam_subject_id = null
+
       this.subjects = []
+      this.lessons = []
+      this.termCounts = {}
       this.governmentExams = []
       this.governmentExamSubjects = []
 
@@ -1023,6 +1156,31 @@ export default {
         await this.loadGovernmentExams()
       } else {
         await this.loadSubjects(gradeId)
+      }
+
+      this.applyFilters()
+    },
+
+    /**
+     * Subject change → reset Term & Lesson, clear related lists.
+     * Lessons are only loaded once a Term is selected (see onTermChange).
+     */
+    onSubjectChange () {
+      this.filters.term_id = null
+      this.filters.lesson_id = null
+
+      this.lessons = []
+      this.termCounts = {}
+
+      this.applyFilters()
+    },
+
+    async onTermChange (termId) {
+      this.filters.lesson_id = null
+      this.lessons = []
+
+      if (termId && this.filters.grade_id && this.filters.subject_id) {
+        await this.loadLessons()
       }
 
       this.applyFilters()
@@ -1042,6 +1200,43 @@ export default {
         this.notify('error', 'Unable to load subjects')
       } finally {
         this.loadingSubjects = false
+      }
+    },
+
+    async loadLessons () {
+      if (
+        !this.filters.grade_id ||
+        !this.filters.subject_id ||
+        !this.filters.term_id
+      ) {
+        this.lessons = []
+        return
+      }
+
+      this.loadingLessons = true
+
+      try {
+        const response = await this.$axios.get('/admin/lessons', {
+          params: {
+            grade_id: this.filters.grade_id,
+            subject_id: this.filters.subject_id,
+            term_id: this.filters.term_id,
+            is_active: 1,
+            per_page: 100
+          }
+        })
+
+        const result = response.data.data
+
+        this.lessons = Array.isArray(result)
+          ? result
+          : (result && Array.isArray(result.data) ? result.data : [])
+      } catch (error) {
+        console.error('Load lessons error:', error)
+        this.lessons = []
+        this.notify('error', 'Unable to load lessons')
+      } finally {
+        this.loadingLessons = false
       }
     },
 
@@ -1118,8 +1313,21 @@ export default {
             params.government_exam_subject_id = this.filters.government_exam_subject_id
           }
         } else {
-          if (this.filters.grade_id) { params.grade_id = this.filters.grade_id }
-          if (this.filters.subject_id) { params.subject_id = this.filters.subject_id }
+          if (this.filters.grade_id) {
+            params.grade_id = this.filters.grade_id
+          }
+
+          if (this.filters.subject_id) {
+            params.subject_id = this.filters.subject_id
+          }
+
+          if (this.filters.term_id) {
+            params.term_id = this.filters.term_id
+          }
+
+          if (this.filters.lesson_id) {
+            params.lesson_id = this.filters.lesson_id
+          }
         }
 
         if (this.filters.medium) { params.medium = this.filters.medium }
@@ -1157,14 +1365,12 @@ export default {
     /* ======================= APPROVE (ONE-CLICK) ======================= */
 
     async approveQuestion (question) {
-      // Guard: don't fire twice, don't re-approve
       if (!question || !question.id) { return }
       if (question.review_status === 'approved') { return }
       if (this.approvingId === question.id) { return }
 
       this.approvingId = question.id
 
-      // Optimistically flip the row in the list (instant feedback)
       const rowInList = this.questions.find(q => q.id === question.id)
       const previousStatus = rowInList ? rowInList.review_status : null
       if (rowInList) {
@@ -1185,22 +1391,18 @@ export default {
           response.data.message || 'Question approved successfully'
         )
 
-        // Sync detail drawer if it's showing this question
         if (this.detail && this.detail.id === question.id) {
           this.detail.review_status = 'approved'
         }
 
-        // If currently filtered to a non-approved tab, remove from list smoothly
         const currentTabStatus = this.filters.review_status
         if (currentTabStatus && currentTabStatus !== 'approved') {
           this.questions = this.questions.filter(q => q.id !== question.id)
           this.totalQuestions = Math.max(0, this.totalQuestions - 1)
         } else {
-          // Otherwise refresh quietly to keep counts/pagination accurate
           await this.loadQuestions()
         }
       } catch (error) {
-        // Rollback optimistic change
         if (rowInList && previousStatus !== null) {
           rowInList.review_status = previousStatus
         }
@@ -1236,21 +1438,30 @@ export default {
 
     clearFilters () {
       clearTimeout(this.searchTimeout)
+
       this.filters = {
         grade_id: null,
         subject_id: null,
+        term_id: null,
+        lesson_id: null,
         government_exam_id: null,
         government_exam_subject_id: null,
         medium: null,
         difficulty: null,
         review_status: null
       }
+
       this.search = ''
       this.statusTab = 0
+
       this.subjects = []
+      this.lessons = []
+      this.termCounts = {}
       this.governmentExams = []
       this.governmentExamSubjects = []
+
       this.tableOptions.page = 1
+
       this.applyFilters()
     },
 
@@ -1280,7 +1491,6 @@ export default {
       }
     },
 
-    // Previous / next question inside the drawer (uses the list already loaded)
     async goToAdjacent (direction) {
       const target = this.questions[this.detailIndex + direction]
       if (!target) { return }
@@ -1294,7 +1504,6 @@ export default {
       this.imagePreview = { show: true, url }
     },
 
-    // Hide a thumbnail that fails to load instead of showing a broken icon
     onThumbError (event) {
       if (event && event.target) {
         event.target.style.display = 'none'
@@ -1303,24 +1512,49 @@ export default {
 
     /* ======================= EDIT ======================= */
 
+    /**
+     * Opens the edit dialog.
+     *
+     * Term resolution strategy:
+     *   1. Load all lessons for grade + subject (no term filter).
+     *   2. Locate the saved lesson among them.
+     *   3. Read `exam_terms` from that lesson — the first linked term is
+     *      the saved term (given a lesson belongs to one term).
+     *   4. Reload lessons filtered by that term to restrict the dropdown.
+     */
     async editQuestion (question) {
       try {
         this.loading = true
-        const response = await this.$axios.get(`/admin/questions/${question.id}`)
-        if (!response.data.success) { throw new Error('Failed') }
+
+        const response = await this.$axios.get(
+          `/admin/questions/${question.id}`
+        )
+
+        if (!response.data.success) {
+          throw new Error('Failed to load question')
+        }
 
         const q = response.data.data
+        const manualQuiz = q.manual_quiz || {}
 
-        // Release any stale temporary preview from a previous edit.
+        // Revoke previous preview image URL
         if (this.editForm && this.editForm.preview_image) {
           URL.revokeObjectURL(this.editForm.preview_image)
         }
 
+        // Seed the form. Term will be resolved in loadEditLessons().
         this.editForm = {
           id: q.id,
+
+          manual_quiz_id: q.manual_quiz_id || null,
+          grade_id: q.grade_id || manualQuiz.grade_id || null,
+          subject_id: q.subject_id || manualQuiz.subject_id || null,
+
+          term_id: null,
+          lesson_id: manualQuiz.lesson_id || null,
+
           question_text: q.question_text || '',
 
-          // Now this will receive the saved correct answer.
           correct_answer:
             q.correct_answer ||
             q.options?.find(
@@ -1339,23 +1573,163 @@ export default {
             .slice()
             .sort((a, b) => a.option_key.localeCompare(b.option_key))
         }
+
+        // Load dropdown options before opening the dialog
+        if (this.editForm.manual_quiz_id) {
+          await this.loadEditTerms()
+          await this.loadEditLessons()
+        }
+
         this.editDialog = true
       } catch (error) {
         console.error('Failed to load question details:', error)
-        this.notify('error', 'Failed to load question details')
+        console.error('API response:', error.response?.data)
+
+        this.notify(
+          'error',
+          error.response?.data?.message || 'Failed to load question details'
+        )
       } finally {
         this.loading = false
       }
     },
 
+    /* ---- Edit dialog: Term / Lesson loading ---- */
+
+    async loadEditTerms () {
+      this.editTerms = []
+
+      try {
+        const response = await this.$axios.get('/admin/exam-terms')
+
+        this.editTerms = response.data.success
+          ? (response.data.data || [])
+          : []
+      } catch (error) {
+        console.error('Load edit terms error:', error)
+        this.editTerms = []
+        this.notify('error', 'Unable to load terms')
+      }
+    },
+
+    /**
+     * Loads lessons for the current grade + subject (no term filter),
+     * then resolves the term from `lesson.exam_terms` and re-loads
+     * lessons scoped to that term so the dropdown only contains
+     * lessons belonging to the saved term.
+     */
+    async loadEditLessons () {
+      this.editLessons = []
+      this.editForm.term_id = null
+
+      if (
+        !this.editForm.grade_id ||
+        !this.editForm.subject_id ||
+        !this.editForm.lesson_id
+      ) {
+        return
+      }
+
+      try {
+        const response = await this.$axios.get('/admin/lessons', {
+          params: {
+            grade_id: this.editForm.grade_id,
+            subject_id: this.editForm.subject_id,
+            is_active: 1,
+            per_page: 100
+          }
+        })
+
+        const result = response.data.data
+
+        const lessons = Array.isArray(result)
+          ? result
+          : (result && Array.isArray(result.data) ? result.data : [])
+
+        this.editLessons = lessons
+
+        // Find the lesson the question is currently linked to
+        const selectedLesson = lessons.find(
+          lesson => Number(lesson.id) === Number(this.editForm.lesson_id)
+        )
+
+        if (!selectedLesson) {
+          console.warn(
+            '[editQuestion] Selected lesson not found in list:',
+            this.editForm.lesson_id
+          )
+          return
+        }
+
+        // `exam_terms` comes from the exam_term_lesson pivot relationship
+        const linkedTerms = selectedLesson.exam_terms || []
+
+        if (linkedTerms.length > 0) {
+          this.editForm.term_id = Number(linkedTerms[0].id)
+
+          // Reload lessons scoped to the resolved term so the
+          // dropdown matches the term selection.
+          await this.loadEditLessonsByTerm()
+        } else {
+          console.warn(
+            '[editQuestion] Lesson has no exam_terms linked:',
+            selectedLesson.id
+          )
+        }
+      } catch (error) {
+        console.error('Load edit lessons error:', error)
+        this.editLessons = []
+        this.notify('error', 'Unable to load lessons')
+      }
+    },
+
+    async loadEditLessonsByTerm () {
+      if (
+        !this.editForm.grade_id ||
+        !this.editForm.subject_id ||
+        !this.editForm.term_id
+      ) {
+        return
+      }
+
+      try {
+        const response = await this.$axios.get('/admin/lessons', {
+          params: {
+            grade_id: this.editForm.grade_id,
+            subject_id: this.editForm.subject_id,
+            term_id: this.editForm.term_id,
+            is_active: 1,
+            per_page: 100
+          }
+        })
+
+        const result = response.data.data
+
+        this.editLessons = Array.isArray(result)
+          ? result
+          : (result && Array.isArray(result.data) ? result.data : [])
+      } catch (error) {
+        console.error('Load lessons by term error:', error)
+        this.editLessons = []
+      }
+    },
+
+    async onEditTermChange (termId) {
+      this.editForm.term_id = termId
+      this.editForm.lesson_id = null
+      this.editLessons = []
+
+      if (termId) {
+        await this.loadEditLessonsByTerm()
+      }
+    },
+
     onEditImageSelected (file) {
-      // Remove previous temporary preview URL
       if (this.editForm.preview_image) {
         URL.revokeObjectURL(this.editForm.preview_image)
         this.editForm.preview_image = null
       }
 
-      // If file is cleared, keep the existing image
       if (!file) {
         this.editForm.image_file = null
         return
@@ -1395,15 +1769,18 @@ export default {
         formData.append('difficulty', f.difficulty)
         formData.append('explanation', f.explanation || '')
 
-        // Laravel method spoofing for multipart form data.
+        // Term / Lesson IDs for Manual Quiz questions
+        if (f.manual_quiz_id) {
+          formData.append('term_id', f.term_id || '')
+          formData.append('lesson_id', f.lesson_id || '')
+        }
+
         formData.append('_method', 'PUT')
 
-        // Upload image only when a new image is selected.
         if (f.image_file) {
           formData.append('image', f.image_file)
         }
 
-        // Send options in Laravel array format.
         f.options.forEach((option, index) => {
           formData.append(
             `options[${index}][id]`,
@@ -1467,7 +1844,6 @@ export default {
     },
 
     closeEditDialog () {
-      // Release the temporary preview URL to avoid memory leaks.
       if (this.editForm.preview_image) {
         URL.revokeObjectURL(this.editForm.preview_image)
       }
@@ -1476,16 +1852,28 @@ export default {
 
       this.editForm = {
         id: null,
+
+        manual_quiz_id: null,
+        grade_id: null,
+        subject_id: null,
+        term_id: null,
+        lesson_id: null,
+
         question_text: '',
         correct_answer: '',
         medium: 'si',
         difficulty: 'medium',
         explanation: '',
+
         image_file: null,
         existing_image: null,
         preview_image: null,
+
         options: []
       }
+
+      this.editTerms = []
+      this.editLessons = []
     },
 
     handleQuestionImageError (error) {
@@ -1595,7 +1983,6 @@ export default {
 
     /* ======================= HELPERS ======================= */
 
-    // Highlights the row whose details are open in the drawer
     rowClass (item) {
       return this.detailDrawer && this.detail && this.detail.id === item.id
         ? 'row-selected'
