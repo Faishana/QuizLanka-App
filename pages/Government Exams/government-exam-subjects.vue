@@ -91,6 +91,25 @@
           </v-icon>
         </template>
 
+        <template #item.name="{ item }">
+          <div class="font-weight-medium">
+            {{ item.name }}
+          </div>
+
+          <div class="mt-1">
+            <v-chip
+              v-for="lang in ['en', 'si', 'ta']"
+              :key="lang"
+              x-small
+              class="mr-1"
+              :color="hasTranslation(item, lang) ? 'success' : 'grey'"
+              text-color="white"
+            >
+              {{ lang.toUpperCase() }}
+            </v-chip>
+          </div>
+        </template>
+
         <template #item.exam="{ item }">
           <div>
             <div class="font-weight-medium">
@@ -146,7 +165,7 @@
     </v-card>
 
     <!-- Create / Edit Dialog -->
-    <v-dialog v-model="dialog" max-width="600" persistent>
+    <v-dialog v-model="dialog" max-width="680" persistent>
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
           {{ isEdit ? 'Edit Government Exam Subject' : 'Add Government Exam Subject' }}
@@ -165,13 +184,91 @@
               :rules="[v => !!v || 'Please select a Government Exam']"
             />
 
-            <v-text-field
-              v-model="form.name"
-              label="Subject Name"
-              outlined
-              class="dark-field"
-              :rules="[v => !!(v && v.trim()) || 'Subject name is required']"
-            />
+            <!-- Multilingual Subject Details -->
+            <div class="mb-4">
+              <v-tabs
+                v-model="languageTab"
+                background-color="transparent"
+                grow
+                show-arrows
+              >
+                <v-tab>English</v-tab>
+                <v-tab>සිංහල</v-tab>
+                <v-tab>தமிழ்</v-tab>
+              </v-tabs>
+
+              <v-tabs-items v-model="languageTab">
+                <!-- English -->
+                <v-tab-item>
+                  <v-card flat color="transparent">
+                    <v-card-text class="px-0">
+                      <v-text-field
+                        v-model="form.translations.en.name"
+                        label="Subject Name (English)"
+                        outlined
+                        dense
+                        class="dark-field"
+                        :rules="[v => !!(v && v.trim()) || 'English subject name is required']"
+                      />
+
+                      <v-textarea
+                        v-model="form.translations.en.description"
+                        label="Description (English)"
+                        outlined
+                        rows="3"
+                        class="dark-field"
+                      />
+                    </v-card-text>
+                  </v-card>
+                </v-tab-item>
+
+                <!-- Sinhala -->
+                <v-tab-item>
+                  <v-card flat color="transparent">
+                    <v-card-text class="px-0">
+                      <v-text-field
+                        v-model="form.translations.si.name"
+                        label="විෂය නාමය (සිංහල)"
+                        outlined
+                        dense
+                        class="dark-field"
+                      />
+
+                      <v-textarea
+                        v-model="form.translations.si.description"
+                        label="විස්තරය (සිංහල)"
+                        outlined
+                        rows="3"
+                        class="dark-field"
+                      />
+                    </v-card-text>
+                  </v-card>
+                </v-tab-item>
+
+                <!-- Tamil -->
+                <v-tab-item>
+                  <v-card flat color="transparent">
+                    <v-card-text class="px-0">
+                      <v-text-field
+                        v-model="form.translations.ta.name"
+                        label="பாடத்தின் பெயர் (தமிழ்)"
+                        outlined
+                        dense
+                        class="dark-field"
+                      />
+
+                      <v-textarea
+                        v-model="form.translations.ta.description"
+                        label="விளக்கம் (தமிழ்)"
+                        outlined
+                        rows="3"
+                        class="dark-field"
+                      />
+                    </v-card-text>
+                  </v-card>
+                </v-tab-item>
+              </v-tabs-items>
+            </div>
 
             <!-- Subject Image -->
             <div class="mb-4">
@@ -201,14 +298,6 @@
                 @change="onSubjectImageSelected"
               />
             </div>
-
-            <v-textarea
-              v-model="form.description"
-              label="Description"
-              outlined
-              rows="3"
-              class="dark-field"
-            />
 
             <v-text-field
               v-model.number="form.sort_order"
@@ -264,6 +353,8 @@ export default {
       dialog: false,
       isEdit: false,
 
+      languageTab: 0,
+
       subjects: [],
       exams: [],
 
@@ -273,8 +364,22 @@ export default {
       form: {
         id: null,
         government_exam_id: null,
-        name: '',
-        description: '',
+
+        translations: {
+          en: {
+            name: '',
+            description: ''
+          },
+          si: {
+            name: '',
+            description: ''
+          },
+          ta: {
+            name: '',
+            description: ''
+          }
+        },
+
         sort_order: 0,
         is_active: true,
         icon_file: null,
@@ -313,6 +418,20 @@ export default {
       } else {
         console.log(message)
       }
+    },
+
+    hasTranslation (subject, locale) {
+      const translation = (subject.translations || []).find(
+        item => item.locale === locale
+      )
+
+      if (!translation) {
+        return false
+      }
+
+      return Boolean(
+        translation.name && translation.name.trim()
+      )
     },
 
     async loadExams () {
@@ -384,11 +503,27 @@ export default {
         URL.revokeObjectURL(this.form.icon_preview)
       }
 
+      this.languageTab = 0
+
       this.form = {
         id: null,
         government_exam_id: this.filterExamId || null,
-        name: '',
-        description: '',
+
+        translations: {
+          en: {
+            name: '',
+            description: ''
+          },
+          si: {
+            name: '',
+            description: ''
+          },
+          ta: {
+            name: '',
+            description: ''
+          }
+        },
+
         sort_order: 0,
         is_active: true,
         icon_file: null,
@@ -409,20 +544,54 @@ export default {
 
     editSubject (subject) {
       this.isEdit = true
+      this.languageTab = 0
+
+      const translations = {
+        en: {
+          name: subject.name || '',
+          description: subject.description || ''
+        },
+        si: {
+          name: '',
+          description: ''
+        },
+        ta: {
+          name: '',
+          description: ''
+        }
+      }
+
+      ;(subject.translations || []).forEach((translation) => {
+        const locale = translation.locale
+
+        if (translations[locale]) {
+          translations[locale] = {
+            name: translation.name || '',
+            description: translation.description || ''
+          }
+        }
+      })
 
       this.form = {
         id: subject.id,
         government_exam_id: subject.government_exam_id,
-        name: subject.name || '',
-        description: subject.description || '',
+
+        translations,
+
         sort_order: subject.sort_order || 0,
-        is_active: !!subject.is_active,
+        is_active: Boolean(subject.is_active),
         icon_file: null,
         existing_icon: subject.icon || null,
         icon_preview: null
       }
 
       this.dialog = true
+
+      this.$nextTick(() => {
+        if (this.$refs.subjectForm) {
+          this.$refs.subjectForm.resetValidation()
+        }
+      })
     },
 
     closeDialog () {
@@ -436,6 +605,7 @@ export default {
 
     async saveSubject () {
       if (!this.$refs.subjectForm.validate()) {
+        this.languageTab = 0
         return
       }
 
@@ -449,11 +619,48 @@ export default {
           this.form.government_exam_id
         )
 
-        formData.append('name', this.form.name.trim())
+        // English fallback fields
+        formData.append(
+          'name',
+          this.form.translations.en.name.trim()
+        )
 
         formData.append(
           'description',
-          this.form.description || ''
+          this.form.translations.en.description || ''
+        )
+
+        // English translation
+        formData.append(
+          'translations[en][name]',
+          this.form.translations.en.name.trim()
+        )
+
+        formData.append(
+          'translations[en][description]',
+          this.form.translations.en.description || ''
+        )
+
+        // Sinhala translation
+        formData.append(
+          'translations[si][name]',
+          this.form.translations.si.name.trim()
+        )
+
+        formData.append(
+          'translations[si][description]',
+          this.form.translations.si.description || ''
+        )
+
+        // Tamil translation
+        formData.append(
+          'translations[ta][name]',
+          this.form.translations.ta.name.trim()
+        )
+
+        formData.append(
+          'translations[ta][description]',
+          this.form.translations.ta.description || ''
         )
 
         formData.append(
@@ -492,11 +699,16 @@ export default {
         )
 
         this.closeDialog()
+
         await this.loadSubjects()
       } catch (error) {
-        console.error('Failed to save subject:', error.response || error)
+        console.error(
+          'Failed to save subject:',
+          error.response || error
+        )
 
         const data = error.response && error.response.data
+
         let message = (data && data.message) || 'Failed to save subject'
 
         if (data && data.errors) {
@@ -546,3 +758,131 @@ export default {
   }
 }
 </script>
+
+<style scoped>
+.page-title {
+  color: #F1F5F9;
+  font-family: 'Sora', 'Poppins', sans-serif;
+  font-weight: 700;
+  font-size: 24px;
+  margin: 0;
+}
+.page-subtitle {
+  color: #94A3B8;
+  font-size: 13.5px;
+  margin: 4px 0 0;
+}
+
+.panel-card {
+  background: rgba(17, 25, 45, 0.72) !important;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 14px;
+}
+.panel-title {
+  color: #F1F5F9;
+  font-family: 'Sora', 'Poppins', sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.create-btn {
+  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  text-transform: none;
+  box-shadow: none !important;
+}
+
+.dark-field ::v-deep .v-input__control .v-input__slot {
+  background: rgba(255, 255, 255, 0.03) !important;
+  border-radius: 8px;
+}
+.dark-field ::v-deep fieldset {
+  border-color: rgba(148, 163, 184, 0.25) !important;
+}
+.dark-field ::v-deep input,
+.dark-field ::v-deep textarea,
+.dark-field ::v-deep .v-select__selection {
+  color: #F1F5F9 !important;
+}
+.dark-field ::v-deep .v-label {
+  color: #94A3B8 !important;
+}
+.dark-field.v-input--is-focused ::v-deep fieldset {
+  border-color: #22D3EE !important;
+}
+.dark-field ::v-deep .v-icon {
+  color: #64748B !important;
+}
+
+.dark-table {
+  background: transparent !important;
+}
+.dark-table ::v-deep table {
+  background: transparent;
+}
+.dark-table ::v-deep th {
+  background: rgba(148, 163, 184, 0.05) !important;
+  color: #94A3B8 !important;
+  font-size: 11.5px !important;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
+}
+.dark-table ::v-deep td {
+  color: #E2E8F0 !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.08) !important;
+  font-size: 13.5px;
+}
+.dark-table ::v-deep tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+.dark-table ::v-deep .v-data-footer {
+  color: #94A3B8 !important;
+  border-top: 1px solid rgba(148, 163, 184, 0.12) !important;
+}
+
+.empty-text {
+  color: #64748B;
+}
+
+.chip-green { background: rgba(52, 211, 153, 0.16) !important; color: #34D399 !important; }
+.chip-red { background: rgba(248, 113, 113, 0.16) !important; color: #F87171 !important; }
+
+.edit-btn {
+  background: rgba(245, 158, 11, 0.12) !important;
+  color: #F59E0B !important;
+  text-transform: none;
+  box-shadow: none !important;
+}
+.delete-btn {
+  background: rgba(248, 113, 113, 0.12) !important;
+  color: #F87171 !important;
+  text-transform: none;
+  box-shadow: none !important;
+}
+
+.dialog-card {
+  background: #0F1729 !important;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+.dialog-title {
+  color: #F1F5F9;
+  font-family: 'Sora', 'Poppins', sans-serif;
+  font-weight: 700;
+}
+.dialog-actions {
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  padding-top: 12px;
+}
+.cancel-btn {
+  color: #94A3B8 !important;
+  text-transform: none;
+}
+.save-btn {
+  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  text-transform: none;
+}
+</style>

@@ -87,7 +87,23 @@
           <div class="font-weight-medium">
             {{ item.name }}
           </div>
-          <small class="grey--text">{{ item.slug }}</small>
+
+          <small class="grey--text">
+            {{ item.slug }}
+          </small>
+
+          <div class="mt-1">
+            <v-chip
+              v-for="lang in ['en', 'si', 'ta']"
+              :key="lang"
+              x-small
+              class="mr-1"
+              :color="hasTranslation(item, lang) ? 'success' : 'grey'"
+              text-color="white"
+            >
+              {{ lang.toUpperCase() }}
+            </v-chip>
+          </div>
         </template>
 
         <template v-slot:item.category="{ item }">
@@ -158,14 +174,92 @@
               required
             />
 
-            <v-text-field
-              v-model="form.name"
-              label="Exam Name"
-              outlined
-              dense
-              :rules="[rules.required]"
-              required
-            />
+            <!-- Multilingual Exam Details -->
+            <div class="mb-4">
+              <v-tabs
+                v-model="languageTab"
+                background-color="transparent"
+                grow
+                show-arrows
+              >
+                <v-tab>English</v-tab>
+                <v-tab>සිංහල</v-tab>
+                <v-tab>தமிழ்</v-tab>
+              </v-tabs>
+
+              <v-tabs-items v-model="languageTab">
+                <!-- English -->
+                <v-tab-item>
+                  <v-card flat>
+                    <v-card-text class="px-0">
+                      <v-text-field
+                        v-model="form.translations.en.name"
+                        label="Exam Name (English)"
+                        outlined
+                        dense
+                        :rules="[rules.required]"
+                        required
+                      />
+
+                      <v-textarea
+                        v-model="form.translations.en.description"
+                        label="Description (English)"
+                        outlined
+                        dense
+                        rows="3"
+                        auto-grow
+                      />
+                    </v-card-text>
+                  </v-card>
+                </v-tab-item>
+
+                <!-- Sinhala -->
+                <v-tab-item>
+                  <v-card flat>
+                    <v-card-text class="px-0">
+                      <v-text-field
+                        v-model="form.translations.si.name"
+                        label="විභාගයේ නම (සිංහල)"
+                        outlined
+                        dense
+                      />
+
+                      <v-textarea
+                        v-model="form.translations.si.description"
+                        label="විස්තරය (සිංහල)"
+                        outlined
+                        dense
+                        rows="3"
+                        auto-grow
+                      />
+                    </v-card-text>
+                  </v-card>
+                </v-tab-item>
+
+                <!-- Tamil -->
+                <v-tab-item>
+                  <v-card flat>
+                    <v-card-text class="px-0">
+                      <v-text-field
+                        v-model="form.translations.ta.name"
+                        label="தேர்வின் பெயர் (தமிழ்)"
+                        outlined
+                        dense
+                      />
+
+                      <v-textarea
+                        v-model="form.translations.ta.description"
+                        label="விளக்கம் (தமிழ்)"
+                        outlined
+                        dense
+                        rows="3"
+                        auto-grow
+                      />
+                    </v-card-text>
+                  </v-card>
+                </v-tab-item>
+              </v-tabs-items>
+            </div>
 
             <!-- Exam Image -->
             <div class="mb-4">
@@ -203,15 +297,6 @@
               dense
               clearable
               placeholder="Select Exam Type"
-            />
-
-            <v-textarea
-              v-model="form.description"
-              label="Description"
-              outlined
-              dense
-              rows="3"
-              auto-grow
             />
 
             <v-switch
@@ -297,6 +382,8 @@ export default {
       valid: false,
       search: '',
 
+      languageTab: 0,
+
       categories: [],
       exams: [],
       filterCategory: null,
@@ -320,10 +407,25 @@ export default {
       form: {
         id: null,
         category_id: null,
-        name: '',
+
+        translations: {
+          en: {
+            name: '',
+            description: ''
+          },
+          si: {
+            name: '',
+            description: ''
+          },
+          ta: {
+            name: '',
+            description: ''
+          }
+        },
+
         exam_type: '',
-        description: '',
         is_active: true,
+
         icon_file: null,
         existing_icon: null,
         icon_preview: null
@@ -356,6 +458,20 @@ export default {
       this.snackbar.message = message
       this.snackbar.color = color
       this.snackbar.show = true
+    },
+
+    hasTranslation (exam, locale) {
+      const translation = (exam.translations || []).find(
+        item => item.locale === locale
+      )
+
+      if (!translation) {
+        return false
+      }
+
+      return Boolean(
+        translation.name && translation.name.trim()
+      )
     },
 
     async loadCategories () {
@@ -419,22 +535,58 @@ export default {
 
     editExam (exam) {
       this.isEdit = true
+      this.languageTab = 0
+
+      const translations = {
+        en: {
+          name: exam.name || '',
+          description: exam.description || ''
+        },
+        si: {
+          name: '',
+          description: ''
+        },
+        ta: {
+          name: '',
+          description: ''
+        }
+      }
+
+      ;(exam.translations || []).forEach((translation) => {
+        const locale = translation.locale
+
+        if (translations[locale]) {
+          translations[locale] = {
+            name: translation.name || '',
+            description: translation.description || ''
+          }
+        }
+      })
 
       this.form = {
         id: exam.id,
-        category_id: exam.category_id || exam.government_exam_category_id || (
+
+        category_id: exam.category_id || (
           exam.category ? exam.category.id : null
         ),
-        name: exam.name || '',
+
+        translations,
+
         exam_type: exam.exam_type || '',
-        description: exam.description || '',
         is_active: Boolean(exam.is_active),
+
         icon_file: null,
         existing_icon: exam.icon || null,
         icon_preview: null
       }
 
       this.dialog = true
+
+      this.$nextTick(() => {
+        if (this.$refs.examForm) {
+          this.$refs.examForm.resetValidation()
+        }
+      })
     },
 
     onExamImageSelected (file) {
@@ -466,13 +618,30 @@ export default {
         URL.revokeObjectURL(this.form.icon_preview)
       }
 
+      this.languageTab = 0
+
       this.form = {
         id: null,
         category_id: null,
-        name: '',
+
+        translations: {
+          en: {
+            name: '',
+            description: ''
+          },
+          si: {
+            name: '',
+            description: ''
+          },
+          ta: {
+            name: '',
+            description: ''
+          }
+        },
+
         exam_type: '',
-        description: '',
         is_active: true,
+
         icon_file: null,
         existing_icon: null,
         icon_preview: null
@@ -484,19 +653,73 @@ export default {
     },
 
     async saveExam () {
-      if (!this.$refs.examForm.validate()) { return }
+      if (!this.$refs.examForm.validate()) {
+        this.languageTab = 0
+        return
+      }
 
       this.saving = true
 
       try {
         const formData = new FormData()
 
+        // Main exam details
         formData.append('category_id', this.form.category_id)
-        formData.append('name', this.form.name)
-        formData.append('exam_type', this.form.exam_type || '')
-        formData.append('description', this.form.description || '')
-        formData.append('is_active', this.form.is_active ? '1' : '0')
 
+        formData.append(
+          'name',
+          this.form.translations.en.name.trim()
+        )
+
+        formData.append(
+          'description',
+          this.form.translations.en.description || ''
+        )
+
+        formData.append(
+          'exam_type',
+          this.form.exam_type || ''
+        )
+
+        formData.append(
+          'is_active',
+          this.form.is_active ? '1' : '0'
+        )
+
+        // English translation
+        formData.append(
+          'translations[en][name]',
+          this.form.translations.en.name.trim()
+        )
+
+        formData.append(
+          'translations[en][description]',
+          this.form.translations.en.description || ''
+        )
+
+        // Sinhala translation
+        formData.append(
+          'translations[si][name]',
+          this.form.translations.si.name.trim()
+        )
+
+        formData.append(
+          'translations[si][description]',
+          this.form.translations.si.description || ''
+        )
+
+        // Tamil translation
+        formData.append(
+          'translations[ta][name]',
+          this.form.translations.ta.name.trim()
+        )
+
+        formData.append(
+          'translations[ta][description]',
+          this.form.translations.ta.description || ''
+        )
+
+        // Exam image
         if (this.form.icon_file) {
           formData.append('icon', this.form.icon_file)
         }
@@ -525,9 +748,13 @@ export default {
         console.error('Save exam error:', error)
 
         const errors = error.response?.data?.errors
+
         const message = errors
           ? Object.values(errors).flat().join('\n')
-          : (error.response?.data?.message || 'Failed to save exam')
+          : (
+              error.response?.data?.message ||
+              'Failed to save exam'
+          )
 
         this.notify(message, 'error')
       } finally {

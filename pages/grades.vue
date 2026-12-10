@@ -1,4 +1,3 @@
-
 <template>
   <div>
     <div class="mb-6">
@@ -94,16 +93,37 @@
 
         <v-card-text>
           <v-text-field
-            v-model="form.name"
-            label="Grade Name"
+            v-model="form.translations.si.name"
+            label="Grade Name (Sinhala)"
+            placeholder="උදා: 10 ශ්‍රේණිය"
             outlined
             required
             class="dark-field mt-4"
           />
 
+          <v-text-field
+            v-model="form.translations.ta.name"
+            label="Grade Name (Tamil)"
+            placeholder="உதாரணம்: தரம் 10"
+            outlined
+            required
+            class="dark-field"
+          />
+
+          <v-text-field
+            v-model="form.translations.en.name"
+            label="Grade Name (English)"
+            placeholder="Example: Grade 10"
+            outlined
+            required
+            class="dark-field"
+          />
+
           <v-select
             v-model="form.category"
             :items="categoryOptions"
+            item-text="text"
+            item-value="value"
             label="Category"
             outlined
             required
@@ -184,15 +204,19 @@ export default {
       search: '',
 
       categoryOptions: [
-        'Primary',
-        'O/L',
-        'A/L',
-        'Government exam'
+        { text: 'Primary', value: 'primary' },
+        { text: 'O/L', value: 'ol' },
+        { text: 'A/L', value: 'al' },
+        { text: 'Government Exam', value: 'gov' }
       ],
 
       form: {
         id: null,
-        name: '',
+        translations: {
+          si: { name: '' },
+          ta: { name: '' },
+          en: { name: '' }
+        },
         category: '',
         sort_order: 0,
         mcq_duration_minutes: 45,
@@ -255,7 +279,11 @@ export default {
     openCreateDialog () {
       this.form = {
         id: null,
-        name: '',
+        translations: {
+          si: { name: '' },
+          ta: { name: '' },
+          en: { name: '' }
+        },
         category: '',
         sort_order: 0,
         mcq_duration_minutes: 45,
@@ -269,7 +297,19 @@ export default {
     editGrade (grade) {
       this.form = {
         id: grade.id,
-        name: grade.name,
+
+        translations: {
+          si: {
+            name: grade.translations?.si?.name || ''
+          },
+          ta: {
+            name: grade.translations?.ta?.name || ''
+          },
+          en: {
+            name: grade.translations?.en?.name || grade.name || ''
+          }
+        },
+
         category: grade.category,
         sort_order: grade.sort_order,
         mcq_duration_minutes: Number(grade.mcq_duration_minutes || 45),
@@ -281,8 +321,20 @@ export default {
     },
 
     async saveGrade () {
-      if (!this.form.name || !this.form.name.trim()) {
-        alert('Grade name is required')
+      const translations = this.form.translations
+
+      if (!translations.si.name.trim()) {
+        alert('Sinhala grade name is required')
+        return
+      }
+
+      if (!translations.ta.name.trim()) {
+        alert('Tamil grade name is required')
+        return
+      }
+
+      if (!translations.en.name.trim()) {
+        alert('English grade name is required')
         return
       }
 
@@ -313,7 +365,18 @@ export default {
 
       try {
         const payload = {
-          name: this.form.name.trim(),
+          translations: {
+            si: {
+              name: translations.si.name.trim()
+            },
+            ta: {
+              name: translations.ta.name.trim()
+            },
+            en: {
+              name: translations.en.name.trim()
+            }
+          },
+
           category: this.form.category,
           sort_order: this.form.sort_order,
           mcq_duration_minutes: this.form.mcq_duration_minutes,

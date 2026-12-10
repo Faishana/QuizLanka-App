@@ -154,13 +154,41 @@
 
         <v-card-text>
           <v-form ref="subjectForm">
-            <!-- Subject Name -->
+            <!-- Multilingual Subject Names -->
+            <div class="mt-4 mb-2">
+              <h3 class="text-subtitle-1 font-weight-medium">
+                Subject Names
+              </h3>
+              <p class="text-caption grey--text">
+                Enter the subject name in all three languages.
+              </p>
+            </div>
+
             <v-text-field
-              v-model="form.name"
-              label="Subject Name"
+              v-model="form.translations.si.name"
+              label="Subject Name (Sinhala)"
+              placeholder="උදා: විද්‍යාව"
               outlined
-              :rules="[v => !!v || 'Subject name is required']"
-              class="dark-field mt-4"
+              :rules="[v => !!(v && v.trim()) || 'Sinhala name is required']"
+              class="dark-field"
+            />
+
+            <v-text-field
+              v-model="form.translations.ta.name"
+              label="Subject Name (Tamil)"
+              placeholder="உதாரணம்: அறிவியல்"
+              outlined
+              :rules="[v => !!(v && v.trim()) || 'Tamil name is required']"
+              class="dark-field"
+            />
+
+            <v-text-field
+              v-model="form.translations.en.name"
+              label="Subject Name (English)"
+              placeholder="Example: Science"
+              outlined
+              :rules="[v => !!(v && v.trim()) || 'English name is required']"
+              class="dark-field"
             />
 
             <!-- Grade Category -->
@@ -176,8 +204,9 @@
               @change="onCategoryChange"
             />
 
-            <!-- Multiple Grade Selection -->
+            <!-- Multiple Grade Selection (hidden for Government) -->
             <v-select
+              v-if="form.grade_category && form.grade_category !== 'gov'"
               ref="gradeSelect"
               v-model="form.grade_ids"
               :items="filteredGrades"
@@ -368,7 +397,8 @@ export default {
       categories: [
         { text: 'Grade 5 Scholarship', value: 'scholarship' },
         { text: 'Ordinary Level (O/L)', value: 'ol' },
-        { text: 'Advanced Level (A/L)', value: 'al' }
+        { text: 'Advanced Level (A/L)', value: 'al' },
+        { text: 'Government Exams', value: 'gov' }
       ],
 
       alStreams: [
@@ -381,7 +411,13 @@ export default {
 
       form: {
         id: null,
-        name: '',
+
+        translations: {
+          si: { name: '' },
+          ta: { name: '' },
+          en: { name: '' }
+        },
+
         grade_category: null,
         grade_ids: [],
         al_streams: [],
@@ -419,6 +455,10 @@ export default {
       }
 
       const selectedCategory = categoryMap[this.form.grade_category]
+
+      if (!selectedCategory) {
+        return []
+      }
 
       return this.grades.filter((grade) => {
         const gradeCategory = String(
@@ -505,10 +545,22 @@ export default {
 
         if (gradeId) {
           response = await this.$axios.get(
-            `/admin/subjects/grade/${gradeId}`
+            `/admin/subjects/grade/${gradeId}`,
+            {
+              params: {
+                locale: 'en'
+              }
+            }
           )
         } else {
-          response = await this.$axios.get('/admin/subjects')
+          response = await this.$axios.get(
+            '/admin/subjects',
+            {
+              params: {
+                locale: 'en'
+              }
+            }
+          )
         }
 
         this.subjects = response.data.data || []
@@ -634,11 +686,15 @@ export default {
 
     /**
      * Category change handler.
-     * When category changes, clear grades that no longer belong to it,
-     * and clear A/L streams if the new category is not A/L.
+     * Government subjects do not require grades or streams.
      */
-
     onCategoryChange () {
+      if (this.form.grade_category === 'gov') {
+        this.form.grade_ids = []
+        this.form.al_streams = []
+        return
+      }
+
       const categoryMap = {
         scholarship: 'primary',
         ol: 'ol',
@@ -671,7 +727,13 @@ export default {
     resetForm () {
       this.form = {
         id: null,
-        name: '',
+
+        translations: {
+          si: { name: '' },
+          ta: { name: '' },
+          en: { name: '' }
+        },
+
         grade_category: null,
         grade_ids: [],
         al_streams: [],
@@ -725,9 +787,29 @@ export default {
       const category =
         subject.grade_category || this.guessCategory(subject.grades)
 
+      const translations = subject.translations || {}
+
       this.form = {
         id: subject.id,
-        name: subject.name || '',
+
+        translations: {
+          si: {
+            name: translations.si && translations.si.name
+              ? translations.si.name
+              : ''
+          },
+          ta: {
+            name: translations.ta && translations.ta.name
+              ? translations.ta.name
+              : ''
+          },
+          en: {
+            name: translations.en && translations.en.name
+              ? translations.en.name
+              : (subject.name || '')
+          }
+        },
+
         grade_category: category,
         grade_ids: gradeIds,
         al_streams: streams,
@@ -752,16 +834,17 @@ export default {
 
       const category = this.form.grade_category
 
-      // Validate grades.
+      // Grades are required for school subjects.
       if (
-        !Array.isArray(this.form.grade_ids) ||
-        this.form.grade_ids.length === 0
+        category !== 'gov' &&
+        (!Array.isArray(this.form.grade_ids) ||
+          this.form.grade_ids.length === 0)
       ) {
         this.notify('error', 'Please select at least one grade')
         return
       }
 
-      // Validate A/L streams.
+      // A/L streams are required for A/L subjects.
       if (
         category === 'al' &&
         (!Array.isArray(this.form.al_streams) ||
@@ -776,23 +859,39 @@ export default {
 
         const formData = new FormData()
 
-        formData.append('name', this.form.name)
+        // Multilingual subject names
+        formData.append(
+          'translations[si][name]',
+          this.form.translations.si.name.trim()
+        )
+
+        formData.append(
+          'translations[ta][name]',
+          this.form.translations.ta.name.trim()
+        )
+
+        formData.append(
+          'translations[en][name]',
+          this.form.translations.en.name.trim()
+        )
+
         formData.append('grade_category', category)
         formData.append('color', this.form.color || '#3B82F6')
         formData.append('description', this.form.description || '')
 
+        // Grade IDs
         this.form.grade_ids.forEach((id) => {
           formData.append('grade_ids[]', id)
         })
 
-        // Only send A/L streams for A/L subjects.
+        // A/L streams (only for A/L)
         if (category === 'al') {
           this.form.al_streams.forEach((stream) => {
             formData.append('al_streams[]', stream)
           })
         }
 
-        // Subject icon.
+        // Subject icon
         if (this.form.icon instanceof File) {
           formData.append('icon', this.form.icon)
         }

@@ -248,6 +248,22 @@
                   >
                     {{ term.name }}
                   </v-chip>
+
+                  <v-chip
+                    v-for="locale in ['en', 'si', 'ta']"
+                    :key="'lang-' + locale"
+                    x-small
+                    outlined
+                    class="ml-1"
+                    :color="
+                      lesson.translations &&
+                        lesson.translations.some(t => t.locale === locale && t.title)
+                        ? 'success'
+                        : 'grey'
+                    "
+                  >
+                    {{ locale.toUpperCase() }}
+                  </v-chip>
                 </div>
               </v-list-item-content>
 
@@ -316,7 +332,7 @@
     <!-- Create / Edit Dialog -->
     <v-dialog
       v-model="dialog"
-      max-width="650"
+      max-width="700"
       persistent
     >
       <v-card class="dialog-card">
@@ -357,25 +373,83 @@
               class="dark-field"
             />
 
-            <v-text-field
-              v-model="form.title"
-              label="Lesson Title"
-              placeholder="Enter lesson title"
-              outlined
-              class="dark-field"
-              :rules="[
-                v => !!(v && v.trim()) || 'Lesson title is required'
-              ]"
-            />
+            <!-- Multilingual Lesson Details -->
+            <v-tabs
+              v-model="languageTab"
+              background-color="transparent"
+              color="primary"
+              grow
+              class="mb-4"
+            >
+              <v-tab>English</v-tab>
+              <v-tab>සිංහල</v-tab>
+              <v-tab>தமிழ்</v-tab>
+            </v-tabs>
 
-            <v-textarea
-              v-model="form.description"
-              label="Description"
-              placeholder="Enter lesson description"
-              outlined
-              rows="3"
-              class="dark-field"
-            />
+            <v-tabs-items v-model="languageTab">
+              <!-- English -->
+              <v-tab-item>
+                <v-text-field
+                  v-model="form.translations.en.title"
+                  label="Lesson Title (English)"
+                  placeholder="Enter lesson title in English"
+                  outlined
+                  class="dark-field mt-3"
+                  :rules="[
+                    v => !!(v && v.trim()) || 'English lesson title is required'
+                  ]"
+                />
+
+                <v-textarea
+                  v-model="form.translations.en.description"
+                  label="Description (English)"
+                  placeholder="Enter lesson description in English"
+                  outlined
+                  rows="3"
+                  class="dark-field"
+                />
+              </v-tab-item>
+
+              <!-- Sinhala -->
+              <v-tab-item>
+                <v-text-field
+                  v-model="form.translations.si.title"
+                  label="පාඩමේ නම (සිංහල)"
+                  placeholder="පාඩමේ නම ඇතුළත් කරන්න"
+                  outlined
+                  class="dark-field mt-3"
+                />
+
+                <v-textarea
+                  v-model="form.translations.si.description"
+                  label="විස්තරය (සිංහල)"
+                  placeholder="පාඩමේ විස්තරය ඇතුළත් කරන්න"
+                  outlined
+                  rows="3"
+                  class="dark-field"
+                />
+              </v-tab-item>
+
+              <!-- Tamil -->
+              <v-tab-item>
+                <v-text-field
+                  v-model="form.translations.ta.title"
+                  label="பாடத்தின் தலைப்பு (தமிழ்)"
+                  placeholder="பாடத்தின் தலைப்பை உள்ளிடவும்"
+                  outlined
+                  class="dark-field mt-3"
+                />
+
+                <v-textarea
+                  v-model="form.translations.ta.description"
+                  label="விளக்கம் (தமிழ்)"
+                  placeholder="பாடத்தின் விளக்கத்தை உள்ளிடவும்"
+                  outlined
+                  rows="3"
+                  class="dark-field"
+                />
+              </v-tab-item>
+            </v-tabs-items>
 
             <v-radio-group
               v-model="form.term_id"
@@ -480,10 +554,26 @@ export default {
 
       termCounts: {},
 
+      languageTab: 0,
+
       form: {
         id: null,
-        title: '',
-        description: '',
+
+        translations: {
+          en: {
+            title: '',
+            description: ''
+          },
+          si: {
+            title: '',
+            description: ''
+          },
+          ta: {
+            title: '',
+            description: ''
+          }
+        },
+
         term_id: null,
         sort_order: 0,
         is_active: true
@@ -833,10 +923,26 @@ export default {
     },
 
     resetForm () {
+      this.languageTab = 0
+
       this.form = {
         id: null,
-        title: '',
-        description: '',
+
+        translations: {
+          en: {
+            title: '',
+            description: ''
+          },
+          si: {
+            title: '',
+            description: ''
+          },
+          ta: {
+            title: '',
+            description: ''
+          }
+        },
+
         term_id: this.selectedTerm ? this.selectedTerm.id : null,
         sort_order: 0,
         is_active: true
@@ -855,14 +961,44 @@ export default {
 
     editLesson (lesson) {
       this.isEdit = true
+      this.languageTab = 0
+
+      const translations = {
+        en: {
+          title: lesson.title || '',
+          description: lesson.description || ''
+        },
+        si: {
+          title: '',
+          description: ''
+        },
+        ta: {
+          title: '',
+          description: ''
+        }
+      }
+
+      // Load existing translations from API
+      ;(lesson.translations || []).forEach((translation) => {
+        const locale = translation.locale
+
+        if (translations[locale]) {
+          translations[locale] = {
+            title: translation.title || '',
+            description: translation.description || ''
+          }
+        }
+      })
 
       this.form = {
         id: lesson.id,
-        title: lesson.title || '',
-        description: lesson.description || '',
+
+        translations,
+
         term_id: lesson.exam_terms && lesson.exam_terms.length
           ? lesson.exam_terms[0].id
           : null,
+
         sort_order: Number(lesson.sort_order || 0),
         is_active: Boolean(lesson.is_active)
       }
@@ -896,8 +1032,27 @@ export default {
       const payload = {
         grade_id: this.gradeId,
         subject_id: this.subjectId,
-        title: this.form.title.trim(),
-        description: this.form.description || null,
+
+        // English remains the legacy/default lesson title and description
+        title: this.form.translations.en.title.trim(),
+        description: this.form.translations.en.description || null,
+
+        // Sinhala, Tamil and English translations
+        translations: {
+          en: {
+            title: this.form.translations.en.title.trim(),
+            description: this.form.translations.en.description || null
+          },
+          si: {
+            title: this.form.translations.si.title.trim(),
+            description: this.form.translations.si.description || null
+          },
+          ta: {
+            title: this.form.translations.ta.title.trim(),
+            description: this.form.translations.ta.description || null
+          }
+        },
+
         term_ids: this.form.term_id ? [this.form.term_id] : [],
         sort_order: Number(this.form.sort_order || 0),
         is_active: this.form.is_active
