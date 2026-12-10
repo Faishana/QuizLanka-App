@@ -2181,7 +2181,6 @@ export default {
 .question-cell { min-width: 220px; max-width: 560px; }
 .question-text {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   line-height: 1.55;

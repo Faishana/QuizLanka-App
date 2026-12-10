@@ -122,7 +122,8 @@
                   :items="streamOptions"
                   item-text="text"
                   item-value="value"
-                  label="A/L stream"
+                  label="A/L Stream"
+                  placeholder="Select A/L stream"
                   outlined
                   dense
                   hide-details
@@ -167,21 +168,27 @@
               </v-col>
 
               <!-- Normal School Subject -->
-              <v-col v-if="quiz.grade_id && !isGovGrade" cols="12" :md="isAlGrade ? 3 : 5">
+              <v-col
+                v-if="quiz.grade_id && !isGovGrade"
+                cols="12"
+                :md="isAlGrade ? 3 : 5"
+              >
                 <v-select
                   v-model="quiz.subject_id"
                   :items="filteredSubjects"
                   item-text="name"
                   item-value="id"
                   label="Subject"
+                  placeholder="Select subject"
                   outlined
                   dense
                   class="dark-field"
                   :disabled="!canSelectSubject || loadingSubjects"
                   :loading="loadingSubjects"
                   :hint="subjectHint"
-                  :persistent-hint="!canSelectSubject || !subjects.length"
-                  :hide-details="canSelectSubject && subjects.length > 0"
+                  :persistent-hint="Boolean(subjectHint)"
+                  :hide-details="!subjectHint"
+                  no-data-text="No subjects available for this stream"
                 />
               </v-col>
 
@@ -769,6 +776,9 @@ export default {
       loadingGovernmentExams: false,
       loadingGovernmentSubjects: false,
 
+      // Prevents stale subject responses when stream changes quickly
+      subjectRequestId: 0,
+
       // Edit mode
       editMode: false,
       editingQuizId: null,
@@ -870,7 +880,7 @@ export default {
       }
       if (this.loadingSubjects) { return 'Loading subjects...' }
       if (!this.subjects.length) {
-        return 'No subjects available for this grade'
+        return 'No subjects available for this selection'
       }
       return ''
     },
@@ -965,9 +975,12 @@ export default {
       this.$nextTick(() => {
         if (this.isGovGrade) {
           this.loadGovernmentExams()
-        } else {
+        } else if (!this.isAlGrade) {
+          // Grade 1–11: load subjects directly.
           this.loadSubjects(newValue)
         }
+
+        // Grade 12–13: wait until a stream is selected.
       })
     },
 
@@ -990,8 +1003,19 @@ export default {
       this.quiz.subject_id = null
       this.quiz.exam_term_id = null
       this.quiz.lesson_id = null
+
       this.terms = []
       this.lessons = []
+      this.subjects = []
+
+      if (
+        newValue &&
+        this.quiz.grade_id &&
+        this.isAlGrade &&
+        !this.isGovGrade
+      ) {
+        this.loadSubjects(this.quiz.grade_id, newValue)
+      }
     },
 
     'quiz.subject_id' (newValue, oldValue) {
@@ -1087,7 +1111,17 @@ export default {
       }
     },
 
-    async loadSubjects (gradeId) {
+    /**
+     * Load subjects for a grade.
+     *
+     * For A/L grades (12/13), `stream` is required and passed as
+     * `?al_stream=...` so the backend returns only subjects that
+     * belong to that stream.
+     *
+     * A request-ID guard prevents stale responses from overriding
+     * newer results when the user switches streams quickly.
+     */
+    async loadSubjects (gradeId, stream = null) {
       if (!gradeId) {
         this.subjects = []
         if (!this.loadingQuiz) { this.quiz.subject_id = null }
@@ -1099,24 +1133,48 @@ export default {
         return
       }
 
+      // A/L requires a selected stream.
+      if (this.isAlGrade && !stream) {
+        this.subjects = []
+        return
+      }
+
+      const requestId = ++this.subjectRequestId
+
       try {
         this.loadingSubjects = true
 
         const response = await this.$axios.$get(
-          `/admin/subjects/grade/${gradeId}`
+          `/admin/subjects/grade/${gradeId}`,
+          {
+            params: this.isAlGrade
+              ? { al_stream: stream }
+              : {}
+          }
         )
 
-        this.subjects = response.data || []
+        // Ignore outdated responses when the stream changes quickly.
+        if (requestId !== this.subjectRequestId) {
+          return
+        }
+
+        this.subjects = this.extractRows(response)
 
         if (!this.loadingQuiz) {
           this.quiz.subject_id = null
         }
       } catch (error) {
+        if (requestId !== this.subjectRequestId) {
+          return
+        }
+
         console.error('Load subjects error:', error)
         this.subjects = []
-        this.showMessage('Unable to load subjects.', 'error')
+        this.notify('Unable to load subjects.', 'error')
       } finally {
-        this.loadingSubjects = false
+        if (requestId === this.subjectRequestId) {
+          this.loadingSubjects = false
+        }
       }
     },
 
@@ -1333,7 +1391,11 @@ export default {
             )
           }
         } else if (this.quiz.grade_id) {
-          await this.loadSubjects(this.quiz.grade_id)
+          // For A/L grades, subjects must be loaded with the saved stream.
+          await this.loadSubjects(
+            this.quiz.grade_id,
+            this.isAlGrade ? this.quiz.al_stream : null
+          )
 
           if (this.quiz.subject_id) {
             await this.loadTerms()
