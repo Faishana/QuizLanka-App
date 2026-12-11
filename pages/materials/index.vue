@@ -1,181 +1,398 @@
 <template>
   <div>
-    <div class="d-flex flex-wrap align-center justify-space-between mb-6">
+    <!-- ============ PAGE HEADER ============ -->
+    <div class="page-head mb-6">
       <div>
         <h1 class="page-title">
           Materials
         </h1>
         <p class="page-subtitle">
-          Upload and manage study materials used to generate questions.
+          Upload lesson notes and past papers. Each file is processed automatically, then questions are generated from it for you to review.
         </p>
       </div>
+
+      <v-btn class="create-btn" large @click="openUploadDialog">
+        <v-icon left size="18">
+          mdi-upload
+        </v-icon>
+        Upload material
+      </v-btn>
     </div>
 
-    <v-card class="panel-card mb-6" flat>
-      <v-card-text>
-        <v-text-field
-          v-model="search"
-          append-icon="mdi-magnify"
-          label="Search Materials"
-          dense
-          outlined
-          hide-details
-          class="dark-field"
-        />
-      </v-card-text>
-    </v-card>
+    <!-- ============ SUMMARY ============ -->
+    <v-row dense class="mb-4">
+      <v-col v-for="stat in stats" :key="stat.label" cols="6" md="3">
+        <div class="stat-card">
+          <span class="stat-icon" :class="stat.cls">
+            <v-icon size="20">{{ stat.icon }}</v-icon>
+          </span>
+          <div>
+            <div class="stat-value">
+              {{ stat.value }}
+            </div>
+            <div class="stat-label">
+              {{ stat.label }}
+            </div>
+          </div>
+        </div>
+      </v-col>
+    </v-row>
+
+    <!-- Live processing banner -->
+    <v-alert
+      v-if="processingCount"
+      dense
+      text
+      type="info"
+      border="left"
+      class="mb-4 processing-alert"
+    >
+      {{ processingCount }}
+      {{ processingCount === 1 ? 'material is' : 'materials are' }}
+      being processed. This list refreshes automatically.
+    </v-alert>
 
     <v-card class="panel-card" flat>
-      <v-card-title class="panel-title d-flex align-center flex-wrap">
-        Materials List
+      <!-- ============ TOOLBAR ============ -->
+      <div class="toolbar">
+        <div class="toolbar-title">
+          All materials
+        </div>
 
-        <v-spacer />
+        <div class="toolbar-right">
+          <v-select
+            v-model="typeFilter"
+            :items="typeFilterOptions"
+            prepend-inner-icon="mdi-file-document-outline"
+            outlined
+            dense
+            hide-details
+            class="dark-field filter-field"
+          />
 
-        <v-btn class="create-btn mr-2" @click="openUploadDialog">
-          <v-icon left size="18">
-            mdi-upload
-          </v-icon>
-          Upload Material
-        </v-btn>
+          <v-select
+            v-model="statusFilter"
+            :items="statusFilterOptions"
+            prepend-inner-icon="mdi-progress-check"
+            outlined
+            dense
+            hide-details
+            class="dark-field filter-field"
+          />
 
-        <v-btn class="refresh-btn" :loading="loading" @click="loadMaterials">
-          <v-icon left size="16">
-            mdi-refresh
-          </v-icon>
-          Refresh
-        </v-btn>
-      </v-card-title>
+          <v-text-field
+            v-model="search"
+            placeholder="Search materials"
+            prepend-inner-icon="mdi-magnify"
+            outlined
+            dense
+            hide-details
+            clearable
+            class="dark-field search-field"
+          />
 
+          <v-tooltip top>
+            <template #activator="{ on, attrs }">
+              <v-btn
+                icon
+                class="refresh-btn"
+                :loading="loading"
+                aria-label="Refresh list"
+                v-bind="attrs"
+                v-on="on"
+                @click="loadMaterials"
+              >
+                <v-icon>mdi-refresh</v-icon>
+              </v-btn>
+            </template>
+            <span>Refresh</span>
+          </v-tooltip>
+        </div>
+      </div>
+
+      <!-- ============ TABLE ============ -->
       <v-data-table
         :headers="headers"
-        :items="materials"
+        :items="filteredMaterials"
         :search="search"
         :loading="loading"
+        :footer-props="{ itemsPerPageText: 'Materials per page' }"
+        loading-text="Loading materials…"
         class="dark-table"
       >
-        <template v-slot:item.material_type="{ item }">
-          <v-chip small :class="getTypeClass(item.material_type)">
+        <template #item.title="{ item }">
+          <div class="title-cell">
+            <span class="file-tile" :class="item.material_type === 'past_paper' ? 'is-paper' : 'is-lesson'">
+              <v-icon size="20">
+                {{ item.material_type === 'past_paper' ? 'mdi-file-document-edit-outline' : 'mdi-book-open-page-variant-outline' }}
+              </v-icon>
+            </span>
+            <div>
+              <div class="cell-name">
+                {{ item.title }}
+              </div>
+              <div class="cell-sub">
+                ID {{ item.id }}
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <template #item.material_type="{ item }">
+          <span class="type-chip" :class="getTypeClass(item.material_type)">
             {{ getTypeLabel(item.material_type) }}
-          </v-chip>
+          </span>
         </template>
 
-        <template v-slot:item.medium="{ item }">
-          <v-chip small class="chip-violet">
+        <template #item.medium="{ item }">
+          <span class="medium-chip">
             {{ getMediumLabel(item.medium) }}
-          </v-chip>
+          </span>
         </template>
 
-        <template v-slot:item.questions_count="{ item }">
-          <v-chip small class="chip-cyan">
+        <template #item.questions_count="{ item }">
+          <span class="q-chip" :class="{ zero: !item.questions_count }">
             {{ item.questions_count || 0 }}
-          </v-chip>
+          </span>
         </template>
 
-        <template v-slot:item.processing_status="{ item }">
-          <v-chip small :class="getStatusClass(item.processing_status)">
+        <template #item.processing_status="{ item }">
+          <span class="status-pill" :class="getStatusClass(item.processing_status)">
+            <v-icon size="14" :class="{ spin: isBusy(item.processing_status) }">
+              {{ getStatusIcon(item.processing_status) }}
+            </v-icon>
             {{ getStatusLabel(item.processing_status) }}
-          </v-chip>
+          </span>
         </template>
 
-        <template v-slot:item.actions="{ item }">
-          <v-btn
-            small
-            class="view-btn mr-2"
-            :disabled="item.processing_status !== 'completed'"
-            @click="viewMaterial(item)"
-          >
-            View
-          </v-btn>
+        <template #item.created_at="{ item }">
+          <span class="date-text">{{ formatDate(item.created_at) }}</span>
+        </template>
 
-          <v-btn
-            small
-            class="edit-btn mr-2"
-            :disabled="item.processing_status !== 'completed'"
-            @click="editMaterial(item)"
-          >
-            <v-icon small left>
-              mdi-pencil
-            </v-icon>
-            Edit
-          </v-btn>
+        <template #item.actions="{ item }">
+          <div class="actions-cell">
+            <v-btn
+              small
+              depressed
+              class="questions-btn"
+              @click="viewQuestions(item)"
+            >
+              <v-icon left x-small>
+                mdi-help-circle-outline
+              </v-icon>
+              Questions
+            </v-btn>
 
-          <v-btn
-            small
-            class="delete-btn mr-2"
-            @click="confirmDelete(item)"
-          >
-            <v-icon small left>
-              mdi-delete
-            </v-icon>
-            Delete
-          </v-btn>
+            <v-tooltip top>
+              <template #activator="{ on, attrs }">
+                <span v-bind="attrs" v-on="on">
+                  <v-btn
+                    icon
+                    small
+                    class="icon-btn view"
+                    aria-label="View details"
+                    :disabled="item.processing_status !== 'completed'"
+                    @click="viewMaterial(item)"
+                  >
+                    <v-icon size="18">
+                      mdi-eye-outline
+                    </v-icon>
+                  </v-btn>
+                </span>
+              </template>
+              <span>{{ item.processing_status === 'completed' ? 'View details' : 'Available once processing is complete' }}</span>
+            </v-tooltip>
 
-          <v-btn
-            small
-            class="questions-btn"
-            @click="viewQuestions(item)"
-          >
-            Questions
-          </v-btn>
+            <v-tooltip top>
+              <template #activator="{ on, attrs }">
+                <span v-bind="attrs" v-on="on">
+                  <v-btn
+                    icon
+                    small
+                    class="icon-btn edit"
+                    aria-label="Edit material"
+                    :disabled="item.processing_status !== 'completed'"
+                    @click="editMaterial(item)"
+                  >
+                    <v-icon size="18">
+                      mdi-pencil-outline
+                    </v-icon>
+                  </v-btn>
+                </span>
+              </template>
+              <span>{{ item.processing_status === 'completed' ? 'Edit' : 'Available once processing is complete' }}</span>
+            </v-tooltip>
+
+            <v-tooltip top>
+              <template #activator="{ on, attrs }">
+                <v-btn
+                  icon
+                  small
+                  class="icon-btn delete"
+                  aria-label="Delete material"
+                  v-bind="attrs"
+                  v-on="on"
+                  @click="confirmDelete(item)"
+                >
+                  <v-icon size="18">
+                    mdi-trash-can-outline
+                  </v-icon>
+                </v-btn>
+              </template>
+              <span>Delete</span>
+            </v-tooltip>
+          </div>
         </template>
 
         <template #no-data>
-          <div class="text-center pa-8 empty-text">
-            No materials found
+          <div class="empty-state">
+            <v-icon size="44" color="#475569">
+              mdi-file-upload-outline
+            </v-icon>
+            <div class="empty-title">
+              {{ typeFilter !== 'all' || statusFilter !== 'all' ? 'No materials match these filters' : 'No materials yet' }}
+            </div>
+            <div class="empty-text">
+              {{ typeFilter !== 'all' || statusFilter !== 'all' ? 'Try changing the type or status filter.' : 'Upload a PDF, Word or text file to start generating questions.' }}
+            </div>
+            <v-btn
+              v-if="typeFilter !== 'all' || statusFilter !== 'all'"
+              small
+              text
+              class="cancel-btn mt-2"
+              @click="clearFilters"
+            >
+              Clear filters
+            </v-btn>
+            <v-btn v-else class="create-btn mt-4" @click="openUploadDialog">
+              <v-icon left size="18">
+                mdi-upload
+              </v-icon>
+              Upload material
+            </v-btn>
+          </div>
+        </template>
+
+        <template #no-results>
+          <div class="empty-state">
+            <v-icon size="40" color="#475569">
+              mdi-magnify-close
+            </v-icon>
+            <div class="empty-title">
+              No matching materials
+            </div>
+            <div class="empty-text">
+              Try a different search term.
+            </div>
+            <v-btn small text class="cancel-btn mt-2" @click="search = ''">
+              Clear search
+            </v-btn>
           </div>
         </template>
       </v-data-table>
     </v-card>
 
-    <!-- View Material Dialog -->
-    <v-dialog v-model="viewDialog" max-width="700">
+    <!-- ============ VIEW DIALOG ============ -->
+    <v-dialog v-model="viewDialog" max-width="720" scrollable>
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
-          Material Details
+          <div>
+            Material details
+            <div v-if="selectedMaterial" class="dialog-sub">
+              {{ selectedMaterial.title }}
+            </div>
+          </div>
+          <v-spacer />
+          <v-btn icon small aria-label="Close" @click="viewDialog = false">
+            <v-icon>mdi-close</v-icon>
+          </v-btn>
         </v-card-title>
 
         <v-card-text v-if="selectedMaterial" class="dialog-body">
-          <p><strong class="detail-key">Title:</strong> {{ selectedMaterial.title }}</p>
-          <p>
-            <strong class="detail-key">Type:</strong>
-            <v-chip small :class="getTypeClass(selectedMaterial.material_type)">
-              {{ getTypeLabel(selectedMaterial.material_type) }}
-            </v-chip>
-          </p>
-          <p><strong class="detail-key">Grade:</strong> {{ selectedMaterial.grade_name || selectedMaterial.grade?.name || 'N/A' }}</p>
-          <p><strong class="detail-key">Subject:</strong> {{ selectedMaterial.subject_name || selectedMaterial.subject?.name || 'N/A' }}</p>
-          <p>
-            <strong class="detail-key">Medium:</strong>
-            <v-chip small class="chip-violet">
-              {{ getMediumLabel(selectedMaterial.medium) }}
-            </v-chip>
-          </p>
-          <p>
-            <strong class="detail-key">Status:</strong>
-            <v-chip small :class="getStatusClass(selectedMaterial.processing_status)">
-              {{ getStatusLabel(selectedMaterial.processing_status) }}
-            </v-chip>
-          </p>
-          <p><strong class="detail-key">Questions:</strong> {{ selectedMaterial.questions_count || 0 }}</p>
+          <div class="detail-grid">
+            <div class="detail-item">
+              <div class="detail-key">
+                Type
+              </div>
+              <span class="type-chip" :class="getTypeClass(selectedMaterial.material_type)">
+                {{ getTypeLabel(selectedMaterial.material_type) }}
+              </span>
+            </div>
 
-          <v-divider class="my-3 dialog-divider" />
+            <div class="detail-item">
+              <div class="detail-key">
+                Medium
+              </div>
+              <span class="medium-chip">{{ getMediumLabel(selectedMaterial.medium) }}</span>
+            </div>
 
-          <p><strong class="detail-key">Extracted Text Preview:</strong></p>
+            <div class="detail-item">
+              <div class="detail-key">
+                Status
+              </div>
+              <span class="status-pill" :class="getStatusClass(selectedMaterial.processing_status)">
+                <v-icon size="14">
+                  {{ getStatusIcon(selectedMaterial.processing_status) }}
+                </v-icon>
+                {{ getStatusLabel(selectedMaterial.processing_status) }}
+              </span>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-key">
+                Grade
+              </div>
+              <div class="detail-value">
+                {{ selectedMaterial.grade_name || 'N/A' }}
+              </div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-key">
+                Subject
+              </div>
+              <div class="detail-value">
+                {{ selectedMaterial.subject_name || 'N/A' }}
+              </div>
+            </div>
+
+            <div class="detail-item">
+              <div class="detail-key">
+                Questions generated
+              </div>
+              <div class="detail-value">
+                {{ selectedMaterial.questions_count || 0 }}
+              </div>
+            </div>
+          </div>
+
+          <div class="detail-key mt-5 mb-2">
+            Extracted text preview
+          </div>
           <div class="text-preview-container">
             <div class="text-preview">
               {{ selectedMaterial.extracted_text_preview || 'No text extracted yet.' }}
             </div>
           </div>
 
-          <div v-if="selectedMaterial.chunks && selectedMaterial.chunks.length > 0">
-            <v-divider class="my-3 dialog-divider" />
-            <p><strong class="detail-key">Chunks:</strong> {{ selectedMaterial.chunks.length }}</p>
+          <div
+            v-if="selectedMaterial.chunks && selectedMaterial.chunks.length > 0"
+            class="muted mt-3"
+          >
+            The text was split into {{ selectedMaterial.chunks.length }} chunks for question generation.
           </div>
         </v-card-text>
 
         <v-card-actions class="dialog-actions">
           <v-spacer />
-
+          <v-btn
+            v-if="selectedMaterial"
+            text
+            class="link-btn"
+            @click="goToQuestions"
+          >
+            Open questions
+          </v-btn>
           <v-btn text class="cancel-btn" @click="viewDialog = false">
             Close
           </v-btn>
@@ -183,19 +400,29 @@
       </v-card>
     </v-dialog>
 
-    <!-- Edit Material Dialog -->
-    <v-dialog v-model="editDialog" max-width="700">
+    <!-- ============ EDIT DIALOG ============ -->
+    <v-dialog v-model="editDialog" max-width="640" persistent>
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
-          Edit Material
+          <div>
+            Edit material
+            <div class="dialog-sub">
+              Change the title, grade, subject or medium.
+            </div>
+          </div>
+          <v-spacer />
+          <v-btn icon small aria-label="Close" :disabled="saving" @click="editDialog = false">
+            <v-icon>mdi-close</v-icon>
+          </v-btn>
         </v-card-title>
 
-        <v-card-text>
+        <v-card-text class="dialog-body">
           <v-text-field
             v-model="editForm.title"
             label="Title"
             outlined
-            class="dark-field mt-4"
+            dense
+            class="dark-field mt-3"
           />
 
           <v-select
@@ -205,6 +432,7 @@
             item-value="id"
             label="Grade"
             outlined
+            dense
             class="dark-field"
           />
 
@@ -213,11 +441,13 @@
             :items="subjects"
             item-text="name"
             item-value="id"
-            label="Select Subject"
+            label="Subject"
+            :placeholder="editForm.grade_id ? 'Select a subject' : 'Choose a grade first'"
             :loading="subjectsLoading"
             :disabled="!editForm.grade_id || subjectsLoading"
             no-data-text="No subjects available for this grade"
             outlined
+            dense
             class="dark-field"
           />
 
@@ -228,172 +458,221 @@
             item-value="value"
             label="Medium"
             outlined
+            dense
             class="dark-field"
           />
         </v-card-text>
 
         <v-card-actions class="dialog-actions">
           <v-spacer />
-
-          <v-btn text class="cancel-btn" @click="editDialog = false">
+          <v-btn text class="cancel-btn" :disabled="saving" @click="editDialog = false">
             Cancel
           </v-btn>
-
-          <v-btn class="save-btn" :loading="saving" @click="updateMaterial">
-            Update
+          <v-btn class="save-btn" :loading="saving" :disabled="saving" @click="updateMaterial">
+            Save changes
           </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <!-- Delete Confirmation Dialog -->
-    <v-dialog v-model="deleteDialog" max-width="500">
+    <!-- ============ DELETE DIALOG ============ -->
+    <v-dialog v-model="deleteDialog" max-width="460" persistent>
       <v-card class="dialog-card">
-        <v-card-title class="dialog-title dialog-title--danger">
-          Delete Material
+        <v-card-title class="dialog-title">
+          Delete this material?
+        </v-card-title>
+
+        <v-card-text class="delete-text">
+          <strong>{{ materialToDelete ? materialToDelete.title : '' }}</strong>
+          will be removed. This can’t be undone.
+        </v-card-text>
+
+        <v-card-actions class="dialog-actions">
+          <v-spacer />
+          <v-btn text class="cancel-btn" :disabled="deleting" @click="deleteDialog = false">
+            Keep material
+          </v-btn>
+          <v-btn class="danger-btn" :loading="deleting" :disabled="deleting" @click="deleteMaterial">
+            Delete material
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- ============ UPLOAD DIALOG ============ -->
+    <v-dialog v-model="uploadDialog" max-width="720" persistent scrollable>
+      <v-card class="dialog-card">
+        <v-card-title class="dialog-title">
+          <div>
+            Upload material
+            <div class="dialog-sub">
+              After upload the file is processed in the background. You can leave this page.
+            </div>
+          </div>
+          <v-spacer />
+          <v-btn icon small aria-label="Close" :disabled="uploading" @click="closeUploadDialog">
+            <v-icon>mdi-close</v-icon>
+          </v-btn>
         </v-card-title>
 
         <v-card-text class="dialog-body">
-          Are you sure you want to delete the material "{{ materialToDelete?.title }}"?
-          This action cannot be undone.
+          <!-- 1. About -->
+          <section class="form-section">
+            <h3 class="section-title">
+              About the material
+            </h3>
+
+            <v-text-field
+              v-model="uploadForm.title"
+              label="Material title"
+              placeholder="e.g. Grade 10 Science – Chapter 3"
+              outlined
+              dense
+              class="dark-field mt-3"
+            />
+
+            <v-row dense>
+              <v-col cols="12" sm="6">
+                <v-select
+                  v-model="uploadForm.material_type"
+                  :items="materialTypes"
+                  item-text="label"
+                  item-value="value"
+                  label="Material type"
+                  outlined
+                  dense
+                  class="dark-field"
+                />
+              </v-col>
+              <v-col cols="12" sm="6">
+                <v-select
+                  v-model="uploadForm.medium"
+                  :items="mediums"
+                  item-text="label"
+                  item-value="value"
+                  label="Medium"
+                  outlined
+                  dense
+                  class="dark-field"
+                />
+              </v-col>
+            </v-row>
+          </section>
+
+          <!-- 2. Placement -->
+          <section class="form-section">
+            <h3 class="section-title">
+              Where it belongs
+            </h3>
+            <p class="section-hint">
+              {{ isGovernmentUpload ? 'Government exams need the exam and its subject.' : 'Choose the grade, then the subject.' }}
+            </p>
+
+            <v-select
+              v-model="uploadForm.grade_id"
+              :items="grades"
+              item-text="name"
+              item-value="id"
+              label="Grade"
+              outlined
+              dense
+              class="dark-field"
+            />
+
+            <!-- Government exam -->
+            <v-select
+              v-if="isGovernmentUpload"
+              v-model="uploadForm.government_exam_id"
+              :items="governmentExams"
+              item-text="name"
+              item-value="id"
+              label="Government exam"
+              :loading="governmentExamsLoading"
+              :disabled="!uploadForm.grade_id || governmentExamsLoading"
+              no-data-text="No government exams available"
+              outlined
+              dense
+              class="dark-field"
+            />
+
+            <v-select
+              v-if="isGovernmentUpload"
+              v-model="uploadForm.government_exam_subject_id"
+              :items="governmentExamSubjects"
+              item-text="name"
+              item-value="id"
+              label="Exam subject"
+              :placeholder="uploadForm.government_exam_id ? 'Select a subject' : 'Choose an exam first'"
+              :loading="governmentSubjectsLoading"
+              :disabled="!uploadForm.government_exam_id || governmentSubjectsLoading"
+              no-data-text="No subjects available for this exam"
+              outlined
+              dense
+              class="dark-field"
+            />
+
+            <!-- School subject -->
+            <v-select
+              v-if="!isGovernmentUpload"
+              v-model="uploadForm.subject_id"
+              :items="subjects"
+              item-text="name"
+              item-value="id"
+              label="Subject"
+              :placeholder="uploadForm.grade_id ? 'Select a subject' : 'Choose a grade first'"
+              :loading="subjectsLoading"
+              :disabled="!uploadForm.grade_id || subjectsLoading"
+              no-data-text="No subjects available for this grade"
+              outlined
+              dense
+              class="dark-field"
+            />
+          </section>
+
+          <!-- 3. File -->
+          <section class="form-section">
+            <h3 class="section-title">
+              File
+            </h3>
+            <p class="section-hint">
+              PDF, Word (.docx) or plain text (.txt).
+            </p>
+
+            <v-file-input
+              v-model="uploadForm.file"
+              label="Choose a file"
+              accept=".pdf,.docx,.txt"
+              outlined
+              dense
+              show-size
+              prepend-icon=""
+              prepend-inner-icon="mdi-file-upload-outline"
+              class="dark-field"
+            />
+          </section>
         </v-card-text>
 
         <v-card-actions class="dialog-actions">
           <v-spacer />
-
-          <v-btn text class="cancel-btn" @click="deleteDialog = false">
+          <v-btn text class="cancel-btn" :disabled="uploading" @click="closeUploadDialog">
             Cancel
           </v-btn>
-
-          <v-btn class="delete-confirm-btn" @click="deleteMaterial">
-            Delete
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-
-    <!-- Upload Material Dialog -->
-    <v-dialog v-model="uploadDialog" max-width="700">
-      <v-card class="dialog-card">
-        <v-card-title class="dialog-title">
-          Upload Material
-        </v-card-title>
-
-        <v-card-text>
-          <v-text-field
-            v-model="uploadForm.title"
-            label="Material Title"
-            outlined
-            required
-            class="dark-field mt-4"
-          />
-
-          <!-- Grade (school + government) -->
-          <v-select
-            v-model="uploadForm.grade_id"
-            :items="grades"
-            item-text="name"
-            item-value="id"
-            label="Grade"
-            outlined
-            required
-            class="dark-field"
-          />
-
-          <!-- Government Exam Selection -->
-          <v-select
-            v-if="isGovernmentUpload"
-            v-model="uploadForm.government_exam_id"
-            :items="governmentExams"
-            item-text="name"
-            item-value="id"
-            label="Select Exam Type"
-            :loading="governmentExamsLoading"
-            :disabled="!uploadForm.grade_id || governmentExamsLoading"
-            no-data-text="No government exams available"
-            outlined
-            required
-            class="dark-field"
-          />
-
-          <!-- Government Exam Subject -->
-          <v-select
-            v-if="isGovernmentUpload"
-            v-model="uploadForm.government_exam_subject_id"
-            :items="governmentExamSubjects"
-            item-text="name"
-            item-value="id"
-            label="Select Exam Subject"
-            :loading="governmentSubjectsLoading"
-            :disabled="!uploadForm.government_exam_id || governmentSubjectsLoading"
-            no-data-text="No subjects available for this exam"
-            outlined
-            required
-            class="dark-field"
-          />
-
-          <!-- Normal School Subject -->
-          <v-select
-            v-if="!isGovernmentUpload"
-            v-model="uploadForm.subject_id"
-            :items="subjects"
-            item-text="name"
-            item-value="id"
-            label="Select Subject"
-            :loading="subjectsLoading"
-            :disabled="!uploadForm.grade_id || subjectsLoading"
-            no-data-text="No subjects available for this grade"
-            outlined
-            required
-            class="dark-field"
-          />
-
-          <v-select
-            v-model="uploadForm.medium"
-            :items="mediums"
-            item-text="label"
-            item-value="value"
-            label="Medium"
-            outlined
-            required
-            class="dark-field"
-          />
-
-          <v-select
-            v-model="uploadForm.material_type"
-            :items="materialTypes"
-            item-text="label"
-            item-value="value"
-            label="Material Type"
-            outlined
-            required
-            class="dark-field"
-          />
-
-          <v-file-input
-            v-model="uploadForm.file"
-            label="Upload Material"
-            accept=".pdf,.docx,.txt"
-            outlined
-            show-size
-            prepend-icon="mdi-file-upload"
-            class="dark-field"
-          />
-        </v-card-text>
-
-        <v-card-actions class="dialog-actions">
-          <v-spacer />
-
-          <v-btn text class="cancel-btn" @click="closeUploadDialog">
-            Cancel
-          </v-btn>
-
-          <v-btn class="upload-btn" :loading="uploading" @click="uploadMaterial">
+          <v-btn class="save-btn" :loading="uploading" :disabled="uploading" @click="uploadMaterial">
             Upload
           </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <!-- Fallback notifications when $toast is not installed -->
+    <v-snackbar v-model="snackbar" :color="snackbarColor" timeout="3500" top right>
+      {{ snackbarMessage }}
+      <template #action="{ attrs }">
+        <v-btn text v-bind="attrs" @click="snackbar = false">
+          Close
+        </v-btn>
+      </template>
+    </v-snackbar>
   </div>
 </template>
 
@@ -406,8 +685,29 @@ export default {
       loading: false,
       saving: false,
       uploading: false,
+      deleting: false,
       subjectsLoading: false,
       search: '',
+
+      typeFilter: 'all',
+      statusFilter: 'all',
+
+      typeFilterOptions: [
+        { text: 'All types', value: 'all' },
+        { text: 'Lesson material', value: 'lesson' },
+        { text: 'Past paper', value: 'past_paper' }
+      ],
+
+      statusFilterOptions: [
+        { text: 'All statuses', value: 'all' },
+        { text: 'Processing', value: 'processing' },
+        { text: 'Ready', value: 'ready' },
+        { text: 'Failed', value: 'failed' }
+      ],
+
+      snackbar: false,
+      snackbarMessage: '',
+      snackbarColor: 'success',
 
       materials: [],
       grades: [],
@@ -427,14 +727,14 @@ export default {
       materialToDelete: null,
 
       mediums: [
-        { label: '🇱🇰 Sinhala Medium', value: 'si' },
-        { label: '🇬🇧 English Medium', value: 'en' },
-        { label: 'தமிழ் Tamil Medium', value: 'ta' }
+        { label: 'Sinhala medium', value: 'si' },
+        { label: 'English medium', value: 'en' },
+        { label: 'Tamil medium', value: 'ta' }
       ],
 
       materialTypes: [
-        { label: '📘 Lesson Material', value: 'lesson' },
-        { label: '📄 Past Paper', value: 'past_paper' }
+        { label: 'Lesson material', value: 'lesson' },
+        { label: 'Past paper', value: 'past_paper' }
       ],
 
       editForm: {
@@ -459,14 +759,13 @@ export default {
       },
 
       headers: [
-        { text: 'ID', value: 'id', sortable: true },
-        { text: 'Title', value: 'title', sortable: true },
+        { text: 'Material', value: 'title', sortable: true },
         { text: 'Type', value: 'material_type', sortable: true },
         { text: 'Medium', value: 'medium', sortable: true },
         { text: 'Questions', value: 'questions_count', sortable: true },
         { text: 'Status', value: 'processing_status', sortable: true },
         { text: 'Created', value: 'created_at', sortable: true },
-        { text: 'Actions', value: 'actions', sortable: false }
+        { text: 'Actions', value: 'actions', sortable: false, align: 'end' }
       ]
     }
   },
@@ -489,6 +788,43 @@ export default {
         category === 'government exam' ||
         category === 'gov'
       )
+    },
+
+    processingCount () {
+      return this.materials.filter(m => this.isBusy(m.processing_status)).length
+    },
+
+    stats () {
+      const total = this.materials.length
+      const ready = this.materials.filter(m => m.processing_status === 'completed').length
+      const failed = this.materials.filter(m => m.processing_status === 'failed').length
+
+      return [
+        { label: 'Total materials', value: total, icon: 'mdi-folder-multiple-outline', cls: 'blue' },
+        { label: 'Processing', value: this.processingCount, icon: 'mdi-progress-clock', cls: 'amber' },
+        { label: 'Ready', value: ready, icon: 'mdi-check-circle-outline', cls: 'green' },
+        { label: 'Failed', value: failed, icon: 'mdi-alert-circle-outline', cls: 'red' }
+      ]
+    },
+
+    filteredMaterials () {
+      return this.materials.filter((m) => {
+        if (this.typeFilter !== 'all' && m.material_type !== this.typeFilter) {
+          return false
+        }
+
+        if (this.statusFilter === 'processing' && !this.isBusy(m.processing_status)) {
+          return false
+        }
+        if (this.statusFilter === 'ready' && m.processing_status !== 'completed') {
+          return false
+        }
+        if (this.statusFilter === 'failed' && m.processing_status !== 'failed') {
+          return false
+        }
+
+        return true
+      })
     }
   },
 
@@ -575,6 +911,29 @@ export default {
   },
 
   methods: {
+    /**
+     * Uses $toast when it is installed, otherwise a snackbar.
+     */
+    notify (type, message) {
+      if (this.$toast && typeof this.$toast[type] === 'function') {
+        this.$toast[type](message)
+        return
+      }
+
+      this.snackbarMessage = message
+      this.snackbarColor = type === 'error' ? 'error' : 'success'
+      this.snackbar = true
+    },
+
+    clearFilters () {
+      this.typeFilter = 'all'
+      this.statusFilter = 'all'
+    },
+
+    isBusy (status) {
+      return ['pending', 'processing', 'generating_questions'].includes(status)
+    },
+
     async loadMaterials () {
       try {
         this.loading = true
@@ -595,7 +954,7 @@ export default {
         this.grades = response.data.data || response.data
       } catch (error) {
         console.error('Failed to load grades', error)
-        this.$toast?.error('Failed to load grades') || alert('Failed to load grades')
+        this.notify('error', 'Failed to load grades')
       }
     },
 
@@ -646,9 +1005,9 @@ export default {
         } else {
           this.subjects = []
 
-          const message = data?.message || 'Unable to load subjects.'
+          const message = (data && data.message) || 'Unable to load subjects.'
 
-          this.$toast?.error(message) || alert(message)
+          this.notify('error', message)
         }
       } catch (error) {
         console.error('Failed to load subjects:', error)
@@ -658,7 +1017,7 @@ export default {
         const message =
           error.response?.data?.message || 'Failed to load subjects'
 
-        this.$toast?.error(message) || alert(message)
+        this.notify('error', message)
       } finally {
         this.subjectsLoading = false
       }
@@ -685,7 +1044,7 @@ export default {
         const message =
           error.response?.data?.message || 'Failed to load government exams'
 
-        this.$toast?.error(message) || alert(message)
+        this.notify('error', message)
       } finally {
         this.governmentExamsLoading = false
       }
@@ -721,7 +1080,7 @@ export default {
         const message =
           error.response?.data?.message || 'Failed to load exam subjects'
 
-        this.$toast?.error(message) || alert(message)
+        this.notify('error', message)
       } finally {
         this.governmentSubjectsLoading = false
       }
@@ -747,7 +1106,14 @@ export default {
         this.viewDialog = true
       } catch (error) {
         console.error('Failed to load material', error)
-        this.$toast?.error('Failed to load material') || alert('Failed to load material')
+        this.notify('error', 'Failed to load material')
+      }
+    },
+
+    goToQuestions () {
+      if (this.selectedMaterial) {
+        this.viewDialog = false
+        this.viewQuestions(this.selectedMaterial)
       }
     },
 
@@ -813,6 +1179,9 @@ export default {
       // Setting grade_id triggers the watcher which loads subjects.
       this.editForm.grade_id = material.grade_id
 
+      // Let the watcher start loading before we wait for it.
+      await this.$nextTick()
+
       // Wait until loadSubjects finishes before restoring subject_id.
       await this.waitForSubjects()
 
@@ -835,22 +1204,22 @@ export default {
 
     async updateMaterial () {
       if (!this.editForm.title || !this.editForm.title.trim()) {
-        this.$toast?.error('Title is required') || alert('Title is required')
+        this.notify('error', 'Title is required')
         return
       }
 
       if (!this.editForm.grade_id) {
-        this.$toast?.error('Grade is required') || alert('Grade is required')
+        this.notify('error', 'Grade is required')
         return
       }
 
       if (!this.editForm.subject_id) {
-        this.$toast?.error('Subject is required') || alert('Subject is required')
+        this.notify('error', 'Subject is required')
         return
       }
 
       if (!this.editForm.medium) {
-        this.$toast?.error('Medium is required') || alert('Medium is required')
+        this.notify('error', 'Medium is required')
         return
       }
 
@@ -864,13 +1233,13 @@ export default {
           medium: this.editForm.medium
         })
 
-        this.$toast?.success('Material updated successfully') || alert('Material updated successfully')
+        this.notify('success', 'Material updated successfully')
         this.editDialog = false
         await this.loadMaterials()
       } catch (error) {
         console.error('Failed to update material', error)
         const message = error.response?.data?.message || 'Failed to update material'
-        this.$toast?.error(message) || alert(message)
+        this.notify('error', message)
       } finally {
         this.saving = false
       }
@@ -882,15 +1251,24 @@ export default {
     },
 
     async deleteMaterial () {
+      if (!this.materialToDelete) {
+        return
+      }
+
+      this.deleting = true
+
       try {
         await this.$axios.delete(`/admin/materials/${this.materialToDelete.id}`)
-        this.$toast?.success('Material deleted successfully') || alert('Material deleted successfully')
+        this.notify('success', 'Material deleted successfully')
         this.deleteDialog = false
+        this.materialToDelete = null
         await this.loadMaterials()
       } catch (error) {
         console.error('Failed to delete material', error)
         const message = error.response?.data?.message || 'Failed to delete material'
-        this.$toast?.error(message) || alert(message)
+        this.notify('error', message)
+      } finally {
+        this.deleting = false
       }
     },
 
@@ -900,43 +1278,43 @@ export default {
 
     async uploadMaterial () {
       if (!this.uploadForm.title || !this.uploadForm.title.trim()) {
-        this.$toast?.error('Title is required') || alert('Title is required')
+        this.notify('error', 'Title is required')
         return
       }
 
       if (!this.uploadForm.grade_id) {
-        this.$toast?.error('Grade is required') || alert('Grade is required')
+        this.notify('error', 'Grade is required')
         return
       }
 
       // Government vs School validation
       if (this.isGovernmentUpload) {
         if (!this.uploadForm.government_exam_id) {
-          this.$toast?.error('Government exam is required') || alert('Government exam is required')
+          this.notify('error', 'Government exam is required')
           return
         }
 
         if (!this.uploadForm.government_exam_subject_id) {
-          this.$toast?.error('Government exam subject is required') || alert('Government exam subject is required')
+          this.notify('error', 'Government exam subject is required')
           return
         }
       } else if (!this.uploadForm.subject_id) {
-          this.$toast?.error('Subject is required') || alert('Subject is required')
-          return
+        this.notify('error', 'Subject is required')
+        return
       }
 
       if (!this.uploadForm.medium) {
-        this.$toast?.error('Medium is required') || alert('Medium is required')
+        this.notify('error', 'Medium is required')
         return
       }
 
       if (!this.uploadForm.material_type) {
-        this.$toast?.error('Material type is required') || alert('Material type is required')
+        this.notify('error', 'Material type is required')
         return
       }
 
       if (!this.uploadForm.file) {
-        this.$toast?.error('Please select a file') || alert('Please select a file')
+        this.notify('error', 'Please select a file')
         return
       }
 
@@ -973,45 +1351,74 @@ export default {
           }
         })
 
-        this.$toast?.success(response.data.message || 'Material uploaded successfully') || alert(response.data.message || 'Material uploaded successfully')
+        this.notify('success', response.data.message || 'Material uploaded successfully')
         this.closeUploadDialog()
         await this.loadMaterials()
       } catch (error) {
         console.error('Upload failed', error)
         const message = error.response?.data?.message || 'Upload failed'
-        this.$toast?.error(message) || alert(message)
+        this.notify('error', message)
       } finally {
         this.uploading = false
       }
     },
 
+    formatDate (value) {
+      if (!value) {
+        return '—'
+      }
+
+      const date = new Date(value)
+
+      if (isNaN(date.getTime())) {
+        return String(value)
+      }
+
+      return date.toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      })
+    },
+
     getMediumLabel (medium) {
       const labels = {
-        si: '🇱🇰 Sinhala',
-        en: '🇬🇧 English',
-        ta: 'தமிழ் Tamil'
+        si: 'Sinhala',
+        en: 'English',
+        ta: 'Tamil'
       }
       return labels[medium] || medium || 'N/A'
     },
 
     getStatusClass (status) {
       const classes = {
-        completed: 'chip-green',
-        pending: 'chip-amber',
-        processing: 'chip-cyan',
-        generating_questions: 'chip-cyan',
-        failed: 'chip-red'
+        completed: 'st-green',
+        pending: 'st-amber',
+        processing: 'st-cyan',
+        generating_questions: 'st-cyan',
+        failed: 'st-red'
       }
-      return classes[status] || 'chip-neutral'
+      return classes[status] || 'st-neutral'
+    },
+
+    getStatusIcon (status) {
+      const icons = {
+        completed: 'mdi-check-circle-outline',
+        pending: 'mdi-clock-outline',
+        processing: 'mdi-loading',
+        generating_questions: 'mdi-loading',
+        failed: 'mdi-alert-circle-outline'
+      }
+      return icons[status] || 'mdi-help-circle-outline'
     },
 
     getStatusLabel (status) {
       const labels = {
-        completed: '✅ Completed',
-        pending: '⏳ Pending',
-        processing: '🔄 Processing',
-        generating_questions: '🤖 Generating',
-        failed: '❌ Failed'
+        completed: 'Completed',
+        pending: 'Pending',
+        processing: 'Processing',
+        generating_questions: 'Generating questions',
+        failed: 'Failed'
       }
       return labels[status] || status
     },
@@ -1020,11 +1427,11 @@ export default {
       const normalized = String(type || '').trim().toLowerCase()
 
       if (normalized === 'lesson') {
-        return '📘 Lesson'
+        return 'Lesson'
       }
 
       if (normalized === 'past_paper') {
-        return '📄 Past Paper'
+        return 'Past paper'
       }
 
       return 'Unknown'
@@ -1033,188 +1440,317 @@ export default {
     getTypeClass (type) {
       const normalized = String(type || '').trim().toLowerCase()
 
-      return normalized === 'lesson' ? 'chip-cyan' : 'chip-amber'
+      return normalized === 'lesson' ? 'ty-lesson' : 'ty-paper'
     }
-
   }
 }
 </script>
 
 <style scoped>
+/* ---------- Header ---------- */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
 .page-title {
   color: #F1F5F9;
   font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 700;
-  font-size: 24px;
+  font-size: 26px;
   margin: 0;
 }
 .page-subtitle {
   color: #94A3B8;
-  font-size: 13.5px;
-  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 620px;
+  margin: 6px 0 0;
 }
+.muted { color: #64748B; font-size: 13px; }
 
+/* ---------- Buttons ---------- */
+.create-btn {
+  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: none !important;
+}
+.save-btn {
+  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.cancel-btn { color: #94A3B8 !important; text-transform: none; letter-spacing: 0; }
+.link-btn { color: #22D3EE !important; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.refresh-btn { color: #22D3EE !important; }
+.danger-btn {
+  background: #EF4444 !important;
+  color: #fff !important;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.questions-btn {
+  background: rgba(139, 92, 246, 0.16) !important;
+  color: #A78BFA !important;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.icon-btn.view   { color: #22D3EE !important; }
+.icon-btn.edit   { color: #FBBF24 !important; }
+.icon-btn.delete { color: #F87171 !important; }
+.icon-btn:hover  { background: rgba(255, 255, 255, 0.06); }
+.icon-btn.v-btn--disabled { opacity: 0.35; }
+.icon-btn:focus-visible,
+.questions-btn:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
+
+/* ---------- Stats ---------- */
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  background: rgba(17, 25, 45, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 12px;
+}
+.stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+.stat-icon.blue  { background: rgba(59, 130, 246, 0.14); color: #60A5FA; }
+.stat-icon.green { background: rgba(52, 211, 153, 0.14); color: #34D399; }
+.stat-icon.amber { background: rgba(245, 158, 11, 0.14); color: #FBBF24; }
+.stat-icon.red   { background: rgba(248, 113, 113, 0.14); color: #F87171; }
+.stat-icon .v-icon { color: inherit !important; }
+.stat-value {
+  color: #F1F5F9;
+  font-family: 'Sora', 'Poppins', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.stat-label { color: #94A3B8; font-size: 12.5px; margin-top: 2px; }
+
+.processing-alert { background: rgba(59, 130, 246, 0.08) !important; }
+
+/* ---------- Panel / toolbar ---------- */
 .panel-card {
   background: rgba(17, 25, 45, 0.72) !important;
   border: 1px solid rgba(148, 163, 184, 0.14);
   border-radius: 14px;
+  overflow: hidden;
 }
-.panel-title {
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+.toolbar-title {
   color: #F1F5F9;
   font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 600;
   font-size: 15px;
 }
-
-.create-btn {
-  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
-  color: #0B1120 !important;
-  font-weight: 700;
-  text-transform: none;
-  box-shadow: none !important;
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 620px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }
-.refresh-btn {
-  background: rgba(148, 163, 184, 0.1) !important;
-  color: #CBD5E1 !important;
-  text-transform: none;
-  box-shadow: none !important;
-}
+.filter-field { flex: 0 1 170px; min-width: 150px; }
+.search-field { flex: 0 1 240px; min-width: 190px; }
 
+/* ---------- Fields ---------- */
 .dark-field ::v-deep .v-input__control .v-input__slot {
   background: rgba(255, 255, 255, 0.03) !important;
   border-radius: 8px;
 }
-.dark-field ::v-deep fieldset {
-  border-color: rgba(148, 163, 184, 0.25) !important;
-}
+.dark-field ::v-deep fieldset { border-color: rgba(148, 163, 184, 0.25) !important; }
 .dark-field ::v-deep input,
+.dark-field ::v-deep textarea,
 .dark-field ::v-deep .v-select__selection,
-.dark-field ::v-deep .v-file-input__text {
-  color: #F1F5F9 !important;
-}
-.dark-field ::v-deep .v-label {
-  color: #94A3B8 !important;
-}
-.dark-field.v-input--is-focused ::v-deep fieldset {
-  border-color: #22D3EE !important;
-}
-.dark-field ::v-deep .v-icon {
-  color: #64748B !important;
-}
+.dark-field ::v-deep .v-file-input__text { color: #F1F5F9 !important; }
+.dark-field ::v-deep .v-label { color: #94A3B8 !important; }
+.dark-field.v-input--is-focused ::v-deep fieldset { border-color: #22D3EE !important; }
+.dark-field ::v-deep .v-icon { color: #64748B !important; }
 
-.dark-table {
-  background: transparent !important;
-}
-.dark-table ::v-deep table {
-  background: transparent;
-}
+::v-deep .v-menu__content .v-list { background: #0F1729 !important; }
+::v-deep .v-menu__content .v-list-item__title { color: #E2E8F0 !important; }
+::v-deep .v-menu__content .v-list-item--active { background: rgba(34, 211, 238, 0.12) !important; }
+::v-deep .v-menu__content .v-list-item:hover { background: rgba(255, 255, 255, 0.05) !important; }
+
+/* ---------- Table ---------- */
+.dark-table { background: transparent !important; }
+.dark-table ::v-deep table { background: transparent; }
 .dark-table ::v-deep th {
   background: rgba(148, 163, 184, 0.05) !important;
   color: #94A3B8 !important;
-  font-size: 11.5px !important;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  height: 46px !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
 }
+.dark-table ::v-deep th .v-icon { color: #94A3B8 !important; }
 .dark-table ::v-deep td {
   color: #E2E8F0 !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.08) !important;
-  font-size: 13.5px;
+  font-size: 14px;
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
 }
-.dark-table ::v-deep tbody tr:hover {
-  background: rgba(255, 255, 255, 0.03) !important;
-}
+.dark-table ::v-deep tbody tr:hover { background: rgba(255, 255, 255, 0.03) !important; }
 .dark-table ::v-deep .v-data-footer {
   color: #94A3B8 !important;
   border-top: 1px solid rgba(148, 163, 184, 0.12) !important;
 }
+.dark-table ::v-deep .v-data-footer .v-icon,
+.dark-table ::v-deep .v-select__selection { color: #94A3B8 !important; }
 
-.empty-text {
-  color: #64748B;
+.title-cell { display: flex; align-items: center; gap: 14px; min-width: 240px; }
+.file-tile {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
 }
+.file-tile .v-icon { color: inherit !important; }
+.file-tile.is-lesson { background: rgba(34, 211, 238, 0.12); color: #22D3EE; }
+.file-tile.is-paper  { background: rgba(245, 158, 11, 0.12); color: #FBBF24; }
+.cell-name { color: #F1F5F9; font-weight: 600; font-size: 14.5px; line-height: 1.35; }
+.cell-sub { color: #64748B; font-size: 12px; margin-top: 2px; }
+.date-text { color: #CBD5E1; font-size: 13.5px; white-space: nowrap; }
 
-.chip-neutral { background: rgba(148, 163, 184, 0.14) !important; color: #E2E8F0 !important; }
-.chip-cyan { background: rgba(34, 211, 238, 0.14) !important; color: #22D3EE !important; }
-.chip-green { background: rgba(52, 211, 153, 0.16) !important; color: #34D399 !important; }
-.chip-amber { background: rgba(245, 158, 11, 0.16) !important; color: #F59E0B !important; }
-.chip-red { background: rgba(248, 113, 113, 0.16) !important; color: #F87171 !important; }
-.chip-violet { background: rgba(139, 92, 246, 0.14) !important; color: #A78BFA !important; }
+.type-chip,
+.medium-chip {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ty-lesson { background: rgba(34, 211, 238, 0.14); color: #22D3EE; }
+.ty-paper  { background: rgba(245, 158, 11, 0.16); color: #FBBF24; }
+.medium-chip { background: rgba(139, 92, 246, 0.14); color: #A78BFA; }
 
-.view-btn {
-  background: rgba(34, 211, 238, 0.12) !important;
-  color: #22D3EE !important;
-  text-transform: none;
-  box-shadow: none !important;
+.q-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.14);
+  color: #22D3EE;
+  font-weight: 700;
+  font-size: 13px;
 }
-.edit-btn {
-  background: rgba(245, 158, 11, 0.12) !important;
-  color: #F59E0B !important;
-  text-transform: none;
-  box-shadow: none !important;
-}
-.delete-btn {
-  background: rgba(248, 113, 113, 0.12) !important;
-  color: #F87171 !important;
-  text-transform: none;
-  box-shadow: none !important;
-}
-.questions-btn {
-  background: rgba(139, 92, 246, 0.14) !important;
-  color: #A78BFA !important;
-  text-transform: none;
-  box-shadow: none !important;
-}
+.q-chip.zero { background: rgba(148, 163, 184, 0.12); color: #94A3B8; }
 
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.status-pill .v-icon { color: inherit !important; }
+.st-green   { background: rgba(52, 211, 153, 0.14); color: #34D399; }
+.st-amber   { background: rgba(245, 158, 11, 0.16); color: #FBBF24; }
+.st-cyan    { background: rgba(34, 211, 238, 0.14); color: #22D3EE; }
+.st-red     { background: rgba(248, 113, 113, 0.14); color: #F87171; }
+.st-neutral { background: rgba(148, 163, 184, 0.14); color: #CBD5E1; }
+.spin { animation: spin 1.2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+.actions-cell { display: inline-flex; align-items: center; gap: 4px; }
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 44px 16px;
+  text-align: center;
+}
+.empty-title { color: #E2E8F0; font-weight: 600; font-size: 16px; margin-top: 10px; }
+.empty-text { color: #64748B; font-size: 13.5px; margin-top: 4px; }
+
+/* ---------- Dialogs ---------- */
 .dialog-card {
   background: #0F1729 !important;
   border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 14px;
 }
 .dialog-title {
   color: #F1F5F9;
   font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 700;
+  padding: 20px 24px 8px !important;
 }
-.dialog-title--danger {
-  color: #F87171;
-}
-.dialog-body {
-  color: #CBD5E1;
-}
-.detail-key {
+.dialog-sub {
   color: #94A3B8;
-  margin-right: 4px;
+  font-family: 'Roboto', sans-serif;
+  font-weight: 400;
+  font-size: 13.5px;
+  margin-top: 4px;
 }
-.dialog-divider {
-  border-color: rgba(148, 163, 184, 0.14) !important;
-}
+.dialog-body { padding: 8px 24px !important; max-height: 68vh; color: #CBD5E1; }
 .dialog-actions {
   border-top: 1px solid rgba(148, 163, 184, 0.1);
-  padding-top: 12px;
-}
-.cancel-btn {
-  color: #94A3B8 !important;
-  text-transform: none;
-}
-.save-btn,
-.upload-btn {
-  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
-  color: #0B1120 !important;
-  font-weight: 700;
-  text-transform: none;
-}
-.delete-confirm-btn {
-  background: #F87171 !important;
-  color: #0B1120 !important;
-  font-weight: 700;
-  text-transform: none;
+  padding: 12px 24px !important;
 }
 
-/* Extracted text preview */
+.form-section {
+  padding: 14px 0 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+  margin-bottom: 8px;
+}
+.form-section:last-child { border-bottom: 0; }
+.section-title { color: #F1F5F9; font-size: 15px; font-weight: 600; margin: 0; }
+.section-hint { color: #94A3B8; font-size: 13px; margin: 2px 0 14px; }
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 8px;
+}
+@media (max-width: 640px) { .detail-grid { grid-template-columns: 1fr 1fr; } }
+.detail-key { color: #94A3B8; font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+.detail-value { color: #F1F5F9; font-size: 14.5px; }
+
 .text-preview-container {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 8px;
-  padding: 12px;
+  border-radius: 10px;
+  padding: 14px;
   max-height: 300px;
   overflow: auto;
 }
@@ -1226,4 +1762,7 @@ export default {
   word-wrap: break-word;
   color: #E2E8F0;
 }
+
+.delete-text { color: #CBD5E1 !important; font-size: 14.5px; }
+.delete-text strong { color: #F1F5F9; }
 </style>

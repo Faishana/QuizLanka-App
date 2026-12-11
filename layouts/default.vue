@@ -120,7 +120,9 @@ export default {
           items: [
             { title: 'Exam Categories', to: '/Government Exams/government-exam-categories', icon: 'mdi-school-outline' },
             { title: 'Manage Exams', to: '/Government Exams/government-exams', icon: 'mdi-book-open-page-variant-outline' },
-            { title: 'Exam Subjects', to: '/Government Exams/government-exam-subjects', icon: 'mdi-book-open-page-variant-outline' }
+            { title: 'Exam Subjects', to: '/Government Exams/government-exam-subjects', icon: 'mdi-book-open-page-variant-outline' },
+            { title: 'Upcoming Exams', to: '/Government Exams/upcoming-exams', icon: 'mdi-calendar-clock' },
+            { title: 'Gazette & Latest News', to: '/Government Exams/gazette-news', icon: 'mdi-newspaper-variant-outline' }
           ]
         },
         {

@@ -1,367 +1,580 @@
 <template>
   <div>
-    <div class="mb-6">
-      <h1 class="page-title">
-        Subjects
-      </h1>
-      <p class="page-subtitle">
-        Manage school subjects, categories, grades and A/L streams.
-      </p>
+    <!-- ============ PAGE HEADER ============ -->
+    <div class="page-head mb-6">
+      <div>
+        <h1 class="page-title">
+          Subjects
+        </h1>
+        <p class="page-subtitle">
+          Create and organise the subjects students study, and choose which grades and A/L streams they belong to.
+        </p>
+      </div>
+
+      <v-btn class="create-btn" large @click="openCreateDialog">
+        <v-icon left size="18">
+          mdi-plus
+        </v-icon>
+        Add subject
+      </v-btn>
     </div>
 
-    <v-card class="panel-card" flat>
-      <v-card-title class="panel-title d-flex align-center">
-        Subjects List
-
+    <!-- Grade filter banner (when opened from a Grade page) -->
+    <v-alert
+      v-if="gradeFilterId"
+      dense
+      text
+      type="info"
+      border="left"
+      class="mb-5 filter-alert"
+    >
+      <div class="d-flex align-center flex-wrap">
+        <span>
+          Showing only subjects taught in the selected grade.
+        </span>
         <v-spacer />
-
-        <v-btn class="create-btn" @click="openCreateDialog">
-          <v-icon left size="18">
-            mdi-plus
-          </v-icon>
-          Add Subject
+        <v-btn small text color="info" @click="clearGradeFilter">
+          Show all subjects
         </v-btn>
-      </v-card-title>
+      </div>
+    </v-alert>
 
-      <v-data-table
-        :headers="headers"
-        :items="subjects"
-        :loading="loading"
-        class="dark-table"
-      >
-        <template #item.icon="{ item }">
-          <v-img
-            v-if="item.icon"
-            :src="item.icon"
-            width="40"
-            height="40"
-            contain
-            class="rounded"
+    <!-- ============ SUMMARY ============ -->
+    <v-row dense class="mb-4">
+      <v-col v-for="stat in stats" :key="stat.label" cols="12" sm="4">
+        <div class="stat-card">
+          <span class="stat-icon" :class="stat.cls">
+            <v-icon size="20">{{ stat.icon }}</v-icon>
+          </span>
+          <div>
+            <div class="stat-value">
+              {{ stat.value }}
+            </div>
+            <div class="stat-label">
+              {{ stat.label }}
+            </div>
+          </div>
+        </div>
+      </v-col>
+    </v-row>
+
+    <v-card class="panel-card" flat>
+      <!-- ============ TOOLBAR ============ -->
+      <div class="toolbar">
+        <v-tabs
+          v-model="categoryFilter"
+          background-color="transparent"
+          class="category-tabs"
+          show-arrows
+          height="44"
+        >
+          <!-- FIX: Removed :href="null" so Vuetify handles tabs natively via v-model -->
+          <v-tab
+            v-for="(tab, index) in categoryTabs"
+            :key="tab.value"
+            class="category-tab"
+            @click="categoryFilter = index"
+          >
+            {{ tab.text }}
+            <span class="tab-count">{{ tab.count }}</span>
+          </v-tab>
+        </v-tabs>
+
+        <div class="toolbar-right">
+          <v-text-field
+            v-model="search"
+            placeholder="Search subjects"
+            prepend-inner-icon="mdi-magnify"
+            outlined
+            dense
+            hide-details
+            clearable
+            class="dark-field search-field"
           />
 
-          <v-icon v-else>
-            mdi-book-open-page-variant
-          </v-icon>
-        </template>
+          <v-select
+            v-model="statusFilter"
+            :items="statusOptions"
+            outlined
+            dense
+            hide-details
+            class="dark-field status-field"
+          />
+        </div>
+      </div>
 
-        <template #item.grade_category="{ item }">
-          <v-chip small>
-            {{ categoryLabel(item.grade_category) }}
-          </v-chip>
-        </template>
-
-        <template #item.grades="{ item }">
-          <div class="py-2">
-            <template v-if="item.grades && item.grades.length">
-              <v-chip
-                v-for="grade in item.grades"
-                :key="grade.id"
-                x-small
-                class="mr-1 mb-1"
-              >
-                {{ grade.name }}
-              </v-chip>
-            </template>
-
-            <span v-else class="grey--text">
-              No grades
-            </span>
-          </div>
-        </template>
-
-        <template #item.al_streams="{ item }">
-          <div class="py-2">
-            <v-chip
-              v-for="stream in item.al_streams || []"
-              :key="stream"
-              x-small
-              color="primary"
-              outlined
-              class="mr-1 mb-1"
-            >
-              {{ streamLabel(stream) }}
-            </v-chip>
-
-            <span v-if="!item.al_streams || !item.al_streams.length">
-              -
-            </span>
-          </div>
-        </template>
-
-        <template #item.color="{ item }">
-          <span class="color-swatch">
+      <!-- ============ TABLE ============ -->
+      <!-- FIX: Removed the `:search` and `:custom-filter` from here because the `filteredSubjects`
+           computed property already returns the fully filtered array including search text. -->
+      <v-data-table
+        :headers="headers"
+        :items="filteredSubjects"
+        :loading="loading"
+        :footer-props="{ itemsPerPageOptions: [10, 25, 50], itemsPerPageText: 'Subjects per page' }"
+        loading-text="Loading subjects…"
+        class="dark-table"
+      >
+        <!-- Subject: icon + name -->
+        <template #item.name="{ item }">
+          <div class="subject-cell">
             <span
-              class="color-dot"
-              :style="{ background: item.color }"
-            />
-            {{ item.color }}
+              class="subject-tile"
+              :style="{ borderColor: safeColor(item.color), boxShadow: `0 0 0 3px ${safeColor(item.color)}22` }"
+            >
+              <v-img
+                v-if="item.icon"
+                :src="item.icon"
+                width="36"
+                height="36"
+                contain
+                class="rounded"
+              />
+              <v-icon v-else size="22" :color="safeColor(item.color)">
+                mdi-book-open-page-variant
+              </v-icon>
+            </span>
+
+            <div class="subject-text">
+              <div class="subject-name">
+                {{ item.name }}
+              </div>
+              <div class="subject-id">
+                ID {{ item.id }}
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- Category -->
+        <template #item.grade_category="{ item }">
+          <span class="cat-chip" :class="`cat-${item.grade_category}`">
+            {{ categoryLabel(item.grade_category) }}
           </span>
         </template>
 
+        <!-- Grades -->
+        <template #item.grades="{ item }">
+          <v-tooltip v-if="item.grades && item.grades.length" top max-width="320">
+            <template #activator="{ on, attrs }">
+              <span class="grade-summary" v-bind="attrs" v-on="on">
+                <v-icon size="15" class="mr-1">mdi-school-outline</v-icon>
+                {{ gradeSummary(item.grades) }}
+              </span>
+            </template>
+            <span>{{ item.grades.map(g => g.name).join(', ') }}</span>
+          </v-tooltip>
+
+          <span v-else-if="item.grade_category === 'gov'" class="muted">
+            Not grade-specific
+          </span>
+          <span v-else class="muted">
+            No grades assigned
+          </span>
+        </template>
+
+        <!-- A/L Streams -->
+        <template #item.al_streams="{ item }">
+          <div v-if="item.al_streams && item.al_streams.length" class="py-2">
+            <v-chip
+              v-for="stream in item.al_streams"
+              :key="stream"
+              x-small
+              outlined
+              color="primary"
+              class="mr-1 my-1"
+            >
+              {{ streamLabel(stream) }}
+            </v-chip>
+          </div>
+          <span v-else class="muted">
+            {{ item.grade_category === 'al' ? 'No streams' : 'Not applicable' }}
+          </span>
+        </template>
+
+        <!-- Status -->
         <template #item.is_active="{ item }">
-          <v-chip
-            small
-            :class="item.is_active ? 'chip-green' : 'chip-red'"
-          >
+          <span class="status-pill" :class="item.is_active ? 'is-on' : 'is-off'">
+            <span class="status-dot" />
             {{ item.is_active ? 'Active' : 'Inactive' }}
-          </v-chip>
+          </span>
         </template>
 
+        <!-- Actions -->
         <template #item.actions="{ item }">
-          <v-btn
-            x-small
-            color="primary"
-            class="mr-2"
-            @click="viewLessons(item)"
-          >
-            <v-icon left x-small>
-              mdi-book-open-variant
-            </v-icon>
-            Lessons
-          </v-btn>
+          <div class="actions-cell">
+            <!-- Opened from a specific grade: go straight to lessons -->
+            <v-btn
+              v-if="gradeFilterId"
+              small
+              depressed
+              class="lessons-btn"
+              @click="viewLessons(item)"
+            >
+              <v-icon left x-small>
+                mdi-book-open-variant
+              </v-icon>
+              Lessons
+            </v-btn>
 
-          <v-btn
-            x-small
-            class="edit-btn mr-2"
-            @click="editSubject(item)"
-          >
-            Edit
-          </v-btn>
+            <!-- Otherwise let the admin pick the grade -->
+            <v-menu v-else offset-y left>
+              <template #activator="{ on, attrs }">
+                <v-btn
+                  small
+                  depressed
+                  class="lessons-btn"
+                  :disabled="!item.grades || !item.grades.length"
+                  v-bind="attrs"
+                  v-on="on"
+                >
+                  <v-icon left x-small>
+                    mdi-book-open-variant
+                  </v-icon>
+                  Lessons
+                  <v-icon right x-small>
+                    mdi-chevron-down
+                  </v-icon>
+                </v-btn>
+              </template>
 
-          <v-btn
-            x-small
-            class="delete-btn"
-            @click="deleteSubject(item)"
-          >
-            Delete
-          </v-btn>
+              <v-list dense class="menu-list">
+                <v-subheader class="menu-subheader">
+                  Open lessons for…
+                </v-subheader>
+                <v-list-item
+                  v-for="grade in item.grades"
+                  :key="grade.id"
+                  @click="viewLessons(item, grade.id)"
+                >
+                  <v-list-item-title>{{ grade.name }}</v-list-item-title>
+                </v-list-item>
+              </v-list>
+            </v-menu>
+
+            <v-tooltip top>
+              <template #activator="{ on, attrs }">
+                <v-btn
+                  icon
+                  small
+                  class="icon-btn edit"
+                  v-bind="attrs"
+                  aria-label="Edit subject"
+                  v-on="on"
+                  @click="editSubject(item)"
+                >
+                  <v-icon size="18">
+                    mdi-pencil-outline
+                  </v-icon>
+                </v-btn>
+              </template>
+              <span>Edit</span>
+            </v-tooltip>
+
+            <v-tooltip top>
+              <template #activator="{ on, attrs }">
+                <v-btn
+                  icon
+                  small
+                  class="icon-btn delete"
+                  v-bind="attrs"
+                  aria-label="Delete subject"
+                  v-on="on"
+                  @click="askDelete(item)"
+                >
+                  <v-icon size="18">
+                    mdi-trash-can-outline
+                  </v-icon>
+                </v-btn>
+              </template>
+              <span>Delete</span>
+            </v-tooltip>
+          </div>
         </template>
 
+        <!-- Empty -->
         <template #no-data>
-          <div class="text-center pa-8 empty-text">
-            No subjects found
+          <div class="empty-state">
+            <v-icon size="44" color="#475569">
+              mdi-book-open-page-variant-outline
+            </v-icon>
+            <div class="empty-title">
+              No subjects yet
+            </div>
+            <div class="empty-text">
+              Add your first subject to start building lessons.
+            </div>
+            <v-btn class="create-btn mt-4" @click="openCreateDialog">
+              <v-icon left size="18">
+                mdi-plus
+              </v-icon>
+              Add subject
+            </v-btn>
+          </div>
+        </template>
+
+        <template #no-results>
+          <div class="empty-state">
+            <v-icon size="40" color="#475569">
+              mdi-magnify-close
+            </v-icon>
+            <div class="empty-title">
+              No matching subjects
+            </div>
+            <div class="empty-text">
+              Try a different search or clear the filters.
+            </div>
+            <v-btn small text class="cancel-btn mt-2" @click="clearFilters">
+              Clear filters
+            </v-btn>
           </div>
         </template>
       </v-data-table>
     </v-card>
 
-    <!-- Create / Edit Dialog -->
-    <v-dialog v-model="dialog" max-width="650" persistent>
+    <!-- ============ CREATE / EDIT DIALOG ============ -->
+    <v-dialog v-model="dialog" max-width="720" persistent scrollable>
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
-          {{ isEdit ? 'Edit Subject' : 'Add Subject' }}
+          <div>
+            {{ isEdit ? 'Edit subject' : 'Add subject' }}
+            <div class="dialog-sub">
+              {{ isEdit ? 'Update the details below and save your changes.' : 'Fill in the details below to create a new subject.' }}
+            </div>
+          </div>
         </v-card-title>
 
-        <v-card-text>
+        <v-card-text class="dialog-body">
           <v-form ref="subjectForm">
-            <!-- Multilingual Subject Names -->
-            <div class="mt-4 mb-2">
-              <h3 class="text-subtitle-1 font-weight-medium">
-                Subject Names
+            <!-- 1. Names -->
+            <section class="form-section">
+              <h3 class="section-title">
+                Subject name
               </h3>
-              <p class="text-caption grey--text">
-                Enter the subject name in all three languages.
+              <p class="section-hint">
+                Students see the name in their own language, so fill in all three.
               </p>
-            </div>
 
-            <v-text-field
-              v-model="form.translations.si.name"
-              label="Subject Name (Sinhala)"
-              placeholder="උදා: විද්‍යාව"
-              outlined
-              :rules="[v => !!(v && v.trim()) || 'Sinhala name is required']"
-              class="dark-field"
-            />
-
-            <v-text-field
-              v-model="form.translations.ta.name"
-              label="Subject Name (Tamil)"
-              placeholder="உதாரணம்: அறிவியல்"
-              outlined
-              :rules="[v => !!(v && v.trim()) || 'Tamil name is required']"
-              class="dark-field"
-            />
-
-            <v-text-field
-              v-model="form.translations.en.name"
-              label="Subject Name (English)"
-              placeholder="Example: Science"
-              outlined
-              :rules="[v => !!(v && v.trim()) || 'English name is required']"
-              class="dark-field"
-            />
-
-            <!-- Grade Category -->
-            <v-select
-              v-model="form.grade_category"
-              :items="categories"
-              item-text="text"
-              item-value="value"
-              label="Grade Category"
-              outlined
-              class="dark-field"
-              :rules="[v => !!v || 'Select a category']"
-              @change="onCategoryChange"
-            />
-
-            <!-- Multiple Grade Selection (hidden for Government) -->
-            <v-select
-              v-if="form.grade_category && form.grade_category !== 'gov'"
-              ref="gradeSelect"
-              v-model="form.grade_ids"
-              :items="filteredGrades"
-              item-text="name"
-              item-value="id"
-              label="Select Grades"
-              outlined
-              multiple
-              chips
-              deletable-chips
-              :disabled="!form.grade_category"
-              :rules="[
-                v => (v && v.length > 0) || 'Select at least one grade'
-              ]"
-              class="dark-field"
-            >
-              <template #prepend-item>
-                <v-list-item ripple @click="toggleAllGrades">
-                  <v-list-item-action>
-                    <v-icon>
-                      {{ allGradesSelected ? 'mdi-close-box' : 'mdi-checkbox-blank-outline' }}
-                    </v-icon>
-                  </v-list-item-action>
-                  <v-list-item-content>
-                    <v-list-item-title>
-                      {{ allGradesSelected ? 'Clear all' : 'Select all' }}
-                    </v-list-item-title>
-                  </v-list-item-content>
-                </v-list-item>
-                <v-divider class="mt-2" />
-              </template>
-
-              <template #append-item>
-                <v-divider class="mb-2" />
-                <div class="pa-2 text-right">
-                  <v-btn
-                    small
-                    text
-                    class="cancel-btn"
-                    @click="closeGradeMenu"
-                  >
-                    Done
-                  </v-btn>
-                </div>
-              </template>
-            </v-select>
-
-            <!-- Multiple A/L Stream Selection (A/L only) -->
-            <v-select
-              v-if="form.grade_category === 'al'"
-              ref="streamSelect"
-              v-model="form.al_streams"
-              :items="alStreams"
-              item-text="text"
-              item-value="value"
-              label="Select A/L Streams"
-              placeholder="Choose one or more streams"
-              outlined
-              multiple
-              chips
-              deletable-chips
-              class="dark-field"
-              :rules="[
-                v => (v && v.length > 0) || 'Select at least one A/L stream'
-              ]"
-            >
-              <template #selection="{ item, index }">
-                <v-chip
-                  v-if="index < 3"
-                  small
-                  close
-                  @click:close="removeStream(item.value)"
-                >
-                  {{ item.text }}
-                </v-chip>
-
-                <span
-                  v-else-if="index === 3"
-                  class="grey--text text-caption"
-                >
-                  +{{ form.al_streams.length - 3 }} more
-                </span>
-              </template>
-
-              <template #append-item>
-                <v-divider class="mb-2" />
-                <div class="pa-2 text-right">
-                  <v-btn
-                    small
-                    text
-                    class="cancel-btn"
-                    @click="closeStreamMenu"
-                  >
-                    Done
-                  </v-btn>
-                </div>
-              </template>
-            </v-select>
-
-            <!-- Color -->
-            <v-text-field
-              v-model="form.color"
-              label="Subject Color"
-              outlined
-              class="dark-field"
-            >
-              <template #append>
-                <span
-                  class="color-preview"
-                  :style="{ background: form.color }"
-                />
-              </template>
-            </v-text-field>
-
-            <!-- Description -->
-            <v-textarea
-              v-model="form.description"
-              label="Description"
-              outlined
-              rows="2"
-              class="dark-field"
-            />
-
-            <!-- Icon -->
-            <v-file-input
-              v-model="form.icon"
-              label="Subject Icon"
-              accept="image/png,image/svg+xml,image/jpeg,image/webp"
-              prepend-icon="mdi-image"
-              outlined
-              class="dark-field"
-              show-size
-            />
-
-            <div v-if="previewImage" class="text-center mt-3">
-              <v-img
-                :src="previewImage"
-                max-width="80"
-                max-height="80"
-                contain
-                class="mx-auto"
+              <v-text-field
+                v-model="form.translations.si.name"
+                label="Sinhala"
+                placeholder="උදා: විද්‍යාව"
+                outlined
+                dense
+                :rules="[v => !!(v && v.trim()) || 'Sinhala name is required']"
+                class="dark-field"
               />
-            </div>
+
+              <v-text-field
+                v-model="form.translations.ta.name"
+                label="Tamil"
+                placeholder="உதாரணம்: அறிவியல்"
+                outlined
+                dense
+                :rules="[v => !!(v && v.trim()) || 'Tamil name is required']"
+                class="dark-field"
+              />
+
+              <v-text-field
+                v-model="form.translations.en.name"
+                label="English"
+                placeholder="Example: Science"
+                outlined
+                dense
+                :rules="[v => !!(v && v.trim()) || 'English name is required']"
+                class="dark-field"
+              />
+            </section>
+
+            <!-- 2. Placement -->
+            <section class="form-section">
+              <h3 class="section-title">
+                Where it belongs
+              </h3>
+              <p class="section-hint">
+                Pick the exam category first. Grades and streams depend on it.
+              </p>
+
+              <v-select
+                v-model="form.grade_category"
+                :items="categories"
+                item-text="text"
+                item-value="value"
+                label="Category"
+                outlined
+                dense
+                class="dark-field"
+                :rules="[v => !!v || 'Select a category']"
+                @change="onCategoryChange"
+              />
+
+              <v-select
+                v-if="form.grade_category && form.grade_category !== 'gov'"
+                ref="gradeSelect"
+                v-model="form.grade_ids"
+                :items="filteredGrades"
+                item-text="name"
+                item-value="id"
+                label="Grades"
+                outlined
+                dense
+                multiple
+                chips
+                small-chips
+                deletable-chips
+                :disabled="!form.grade_category"
+                :rules="[
+                  v => (v && v.length > 0) || 'Select at least one grade'
+                ]"
+                class="dark-field"
+              >
+                <template #prepend-item>
+                  <v-list-item ripple @click="toggleAllGrades">
+                    <v-list-item-action>
+                      <v-icon>
+                        {{ allGradesSelected ? 'mdi-close-box' : 'mdi-checkbox-blank-outline' }}
+                      </v-icon>
+                    </v-list-item-action>
+                    <v-list-item-content>
+                      <v-list-item-title>
+                        {{ allGradesSelected ? 'Clear all' : 'Select all' }}
+                      </v-list-item-title>
+                    </v-list-item-content>
+                  </v-list-item>
+                  <v-divider class="mt-2" />
+                </template>
+
+                <template #append-item>
+                  <v-divider class="mb-2" />
+                  <div class="pa-2 text-right">
+                    <v-btn small text class="cancel-btn" @click="closeGradeMenu">
+                      Done
+                    </v-btn>
+                  </div>
+                </template>
+              </v-select>
+
+              <v-alert
+                v-if="form.grade_category === 'gov'"
+                dense
+                text
+                type="info"
+                class="mb-4"
+              >
+                Government exam subjects don’t need grades or streams.
+              </v-alert>
+
+              <v-select
+                v-if="form.grade_category === 'al'"
+                ref="streamSelect"
+                v-model="form.al_streams"
+                :items="alStreams"
+                item-text="text"
+                item-value="value"
+                label="A/L streams"
+                placeholder="Choose one or more streams"
+                outlined
+                dense
+                multiple
+                chips
+                deletable-chips
+                class="dark-field"
+                :rules="[
+                  v => (v && v.length > 0) || 'Select at least one A/L stream'
+                ]"
+              >
+                <template #selection="{ item, index }">
+                  <v-chip
+                    v-if="index < 3"
+                    small
+                    close
+                    @click:close="removeStream(item.value)"
+                  >
+                    {{ item.text }}
+                  </v-chip>
+
+                  <span v-else-if="index === 3" class="grey--text text-caption">
+                    +{{ form.al_streams.length - 3 }} more
+                  </span>
+                </template>
+
+                <template #append-item>
+                  <v-divider class="mb-2" />
+                  <div class="pa-2 text-right">
+                    <v-btn small text class="cancel-btn" @click="closeStreamMenu">
+                      Done
+                    </v-btn>
+                  </div>
+                </template>
+              </v-select>
+            </section>
+
+            <!-- 3. Appearance -->
+            <section class="form-section">
+              <h3 class="section-title">
+                Appearance
+              </h3>
+              <p class="section-hint">
+                The colour and icon help students recognise the subject in the app.
+              </p>
+
+              <div class="swatch-row">
+                <button
+                  v-for="c in colorPresets"
+                  :key="c"
+                  type="button"
+                  class="swatch"
+                  :class="{ active: form.color && form.color.toLowerCase() === c.toLowerCase() }"
+                  :style="{ background: c }"
+                  :aria-label="`Use colour ${c}`"
+                  @click="form.color = c"
+                />
+              </div>
+
+              <v-text-field
+                v-model="form.color"
+                label="Colour (hex code, e.g. #3B82F6)"
+                outlined
+                dense
+                class="dark-field"
+              >
+                <template #append>
+                  <span class="color-preview" :style="{ background: form.color }" />
+                </template>
+              </v-text-field>
+
+              <v-file-input
+                v-model="form.icon"
+                label="Icon (PNG, SVG, JPG or WebP)"
+                accept="image/png,image/svg+xml,image/jpeg,image/webp"
+                prepend-icon=""
+                prepend-inner-icon="mdi-image-outline"
+                outlined
+                dense
+                class="dark-field"
+                show-size
+              />
+
+              <div v-if="previewImage" class="icon-preview">
+                <v-img :src="previewImage" width="56" height="56" contain />
+                <span>{{ form.icon ? 'New icon' : 'Current icon' }}</span>
+              </div>
+
+              <v-textarea
+                v-model="form.description"
+                label="Description (optional)"
+                outlined
+                dense
+                rows="2"
+                class="dark-field"
+              />
+            </section>
           </v-form>
         </v-card-text>
 
         <v-card-actions class="dialog-actions">
           <v-spacer />
 
-          <v-btn
-            text
-            class="cancel-btn"
-            :disabled="saving"
-            @click="closeDialog"
-          >
+          <v-btn text class="cancel-btn" :disabled="saving" @click="closeDialog">
             Cancel
           </v-btn>
 
@@ -371,7 +584,34 @@
             :disabled="saving"
             @click="saveSubject"
           >
-            {{ isEdit ? 'Update Subject' : 'Save Subject' }}
+            {{ isEdit ? 'Save changes' : 'Create subject' }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- ============ DELETE CONFIRM ============ -->
+    <v-dialog v-model="deleteDialog" max-width="420" persistent>
+      <v-card class="dialog-card">
+        <v-card-title class="dialog-title">
+          Delete this subject?
+        </v-card-title>
+        <v-card-text class="delete-text">
+          <strong>{{ deleteTarget ? deleteTarget.name : '' }}</strong>
+          will be removed. This can’t be undone.
+        </v-card-text>
+        <v-card-actions class="dialog-actions">
+          <v-spacer />
+          <v-btn text class="cancel-btn" :disabled="deleting" @click="deleteDialog = false">
+            Keep subject
+          </v-btn>
+          <v-btn
+            class="danger-btn"
+            :loading="deleting"
+            :disabled="deleting"
+            @click="confirmDelete"
+          >
+            Delete subject
           </v-btn>
         </v-card-actions>
       </v-card>
@@ -387,12 +627,31 @@ export default {
     return {
       loading: false,
       saving: false,
+      deleting: false,
       dialog: false,
+      deleteDialog: false,
+      deleteTarget: null,
       isEdit: false,
 
       subjects: [],
       grades: [],
       previewImage: null,
+
+      // list controls (UI only)
+      search: '',
+      categoryFilter: 0,
+      statusFilter: 'all',
+      statusOptions: [
+        { text: 'All statuses', value: 'all' },
+        { text: 'Active', value: 'active' },
+        { text: 'Inactive', value: 'inactive' }
+      ],
+
+      colorPresets: [
+        '#3B82F6', '#22D3EE', '#10B981', '#84CC16',
+        '#F59E0B', '#F97316', '#EF4444', '#EC4899',
+        '#A855F7', '#6366F1'
+      ],
 
       categories: [
         { text: 'Grade 5 Scholarship', value: 'scholarship' },
@@ -427,27 +686,26 @@ export default {
       },
 
       headers: [
-        { text: 'ID', value: 'id' },
-        { text: 'Icon', value: 'icon', sortable: false },
-        { text: 'Name', value: 'name' },
+        { text: 'Subject', value: 'name' },
         { text: 'Category', value: 'grade_category' },
         { text: 'Grades', value: 'grades', sortable: false },
-        { text: 'A/L Streams', value: 'al_streams', sortable: false },
-        { text: 'Color', value: 'color' },
+        { text: 'A/L streams', value: 'al_streams', sortable: false },
         { text: 'Status', value: 'is_active' },
-        { text: 'Actions', value: 'actions', sortable: false }
+        { text: 'Actions', value: 'actions', sortable: false, align: 'end' }
       ]
     }
   },
 
   computed: {
+    gradeFilterId () {
+      return this.$route.query.grade || null
+    },
 
     filteredGrades () {
       if (!this.form.grade_category) {
         return []
       }
 
-      // Map frontend categories to database categories
       const categoryMap = {
         scholarship: 'primary',
         ol: 'ol',
@@ -474,6 +732,73 @@ export default {
         this.filteredGrades.length > 0 &&
         this.form.grade_ids.length === this.filteredGrades.length
       )
+    },
+
+    stats () {
+      const total = this.subjects.length
+      const active = this.subjects.filter(s => s.is_active).length
+      return [
+        { label: 'Total subjects', value: total, icon: 'mdi-book-multiple-outline', cls: 'blue' },
+        { label: 'Active', value: active, icon: 'mdi-check-circle-outline', cls: 'green' },
+        { label: 'Inactive', value: total - active, icon: 'mdi-pause-circle-outline', cls: 'red' }
+      ]
+    },
+
+    categoryTabs () {
+      const count = value =>
+        this.subjects.filter(s => s.grade_category === value).length
+
+      return [
+        { text: 'All', value: 'all', count: this.subjects.length },
+        ...this.categories.map(c => ({
+          text: c.text,
+          value: c.value,
+          count: count(c.value)
+        }))
+      ]
+    },
+
+    activeCategory () {
+      const tab = this.categoryTabs[this.categoryFilter]
+      return tab ? tab.value : 'all'
+    },
+
+    // FIX: This single computed property handles Tabs, Status, and Text Search together
+    filteredSubjects () {
+      return this.subjects.filter((s) => {
+        // 1. Category Filter
+        if (this.activeCategory !== 'all' && s.grade_category !== this.activeCategory) {
+          return false
+        }
+
+        // 2. Status Filter
+        if (this.statusFilter === 'active' && !s.is_active) {
+          return false
+        }
+        if (this.statusFilter === 'inactive' && s.is_active) {
+          return false
+        }
+
+        // 3. Search Filter
+        const q = String(this.search || '').toLowerCase().trim()
+        if (q) {
+          const t = s.translations || {}
+          const haystack = [
+            s.name,
+            s.description,
+            this.categoryLabel(s.grade_category),
+            t.si && t.si.name,
+            t.ta && t.ta.name,
+            t.en && t.en.name,
+            ...(s.grades || []).map(g => g.name),
+            ...(s.al_streams || []).map(stream => this.streamLabel(stream))
+          ]
+          const matchesSearch = haystack.some(h => String(h || '').toLowerCase().includes(q))
+          if (!matchesSearch) { return false }
+        }
+
+        return true
+      })
     }
   },
 
@@ -484,6 +809,10 @@ export default {
       } else if (!file) {
         this.previewImage = null
       }
+    },
+
+    '$route.query.grade' () {
+      this.loadSubjects()
     }
   },
 
@@ -493,9 +822,6 @@ export default {
   },
 
   methods: {
-    /**
-     * Safe notification helper.
-     */
     notify (type, message) {
       try {
         if (this.$toast && typeof this.$toast[type] === 'function') {
@@ -503,9 +829,8 @@ export default {
           return
         }
       } catch (e) {
-        // ignore — fall through to console
+        // ignore
       }
-
       if (type === 'error') {
         console.error('[Notification Error]', message)
       } else {
@@ -521,6 +846,57 @@ export default {
     streamLabel (value) {
       const stream = this.alStreams.find(item => item.value === value)
       return stream ? stream.text : (value || '-')
+    },
+
+    safeColor (value) {
+      if (!value || typeof CSS === 'undefined' || !CSS.supports) {
+        return value || '#3B82F6'
+      }
+      return CSS.supports('color', value) ? value : '#3B82F6'
+    },
+
+    gradeSummary (grades) {
+      const nums = []
+      const others = []
+
+      grades.forEach((g) => {
+        const m = /^Grade\s+(\d+)$/i.exec(String(g.name).trim())
+        if (m) {
+          nums.push(parseInt(m[1], 10))
+        } else {
+          others.push(g.name)
+        }
+      })
+
+      nums.sort((a, b) => a - b)
+
+      const parts = []
+      let i = 0
+      while (i < nums.length) {
+        let j = i
+        while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) {
+          j++
+        }
+        parts.push(j - i >= 2 ? `${nums[i]}–${nums[j]}` : nums.slice(i, j + 1).join(', '))
+        i = j + 1
+      }
+
+      const text = parts.join(', ')
+      const label = nums.length === 1 && !others.length ? 'Grade' : 'Grades'
+
+      return nums.length
+        ? `${label} ${text}${others.length ? ', ' + others.join(', ') : ''}`
+        : others.join(', ')
+    },
+
+    clearFilters () {
+      this.search = ''
+      this.categoryFilter = 0
+      this.statusFilter = 'all'
+    },
+
+    clearGradeFilter () {
+      this.$router.push({ path: this.$route.path })
     },
 
     removeStream (value) {
@@ -547,18 +923,14 @@ export default {
           response = await this.$axios.get(
             `/admin/subjects/grade/${gradeId}`,
             {
-              params: {
-                locale: 'en'
-              }
+              params: { locale: 'en' }
             }
           )
         } else {
           response = await this.$axios.get(
             '/admin/subjects',
             {
-              params: {
-                locale: 'en'
-              }
+              params: { locale: 'en' }
             }
           )
         }
@@ -572,9 +944,7 @@ export default {
         })
 
         const msg =
-          (error.response &&
-            error.response.data &&
-            error.response.data.message) ||
+          (error.response && error.response.data && error.response.data.message) ||
           'Failed to load subjects'
 
         this.notify('error', msg)
@@ -595,17 +965,15 @@ export default {
         })
 
         const msg =
-          (error.response &&
-            error.response.data &&
-            error.response.data.message) ||
+          (error.response && error.response.data && error.response.data.message) ||
           'Failed to load grades'
 
         this.notify('error', msg)
       }
     },
 
-    viewLessons (subject) {
-      const gradeId = this.$route.query.grade
+    viewLessons (subject, pickedGradeId) {
+      const gradeId = pickedGradeId || this.$route.query.grade
 
       if (!gradeId) {
         this.notify(
@@ -627,14 +995,8 @@ export default {
     closeGradeMenu () {
       this.$nextTick(() => {
         const el = this.$refs.gradeSelect
-        if (!el) {
-          return
-        }
-
-        if (typeof el.blur === 'function') {
-          el.blur()
-        }
-
+        if (!el) { return }
+        if (typeof el.blur === 'function') { el.blur() }
         const input = el.$el && el.$el.querySelector('input')
         if (input) {
           input.dispatchEvent(
@@ -653,14 +1015,8 @@ export default {
     closeStreamMenu () {
       this.$nextTick(() => {
         const el = this.$refs.streamSelect
-        if (!el) {
-          return
-        }
-
-        if (typeof el.blur === 'function') {
-          el.blur()
-        }
-
+        if (!el) { return }
+        if (typeof el.blur === 'function') { el.blur() }
         const input = el.$el && el.$el.querySelector('input')
         if (input) {
           input.dispatchEvent(
@@ -684,10 +1040,6 @@ export default {
       }
     },
 
-    /**
-     * Category change handler.
-     * Government subjects do not require grades or streams.
-     */
     onCategoryChange () {
       if (this.form.grade_category === 'gov') {
         this.form.grade_ids = []
@@ -708,17 +1060,14 @@ export default {
           const gradeCategory = String(
             grade.category || grade.grade_category || ''
           ).toLowerCase()
-
           return gradeCategory === selectedCategory
         })
         .map(grade => grade.id)
 
-      // Remove grades that do not belong to selected category
       this.form.grade_ids = this.form.grade_ids.filter(
         id => allowedIds.includes(id)
       )
 
-      // Clear A/L streams when category is not A/L
       if (this.form.grade_category !== 'al') {
         this.form.al_streams = []
       }
@@ -727,13 +1076,11 @@ export default {
     resetForm () {
       this.form = {
         id: null,
-
         translations: {
           si: { name: '' },
           ta: { name: '' },
           en: { name: '' }
         },
-
         grade_category: null,
         grade_ids: [],
         al_streams: [],
@@ -741,9 +1088,7 @@ export default {
         description: '',
         icon: null
       }
-
       this.previewImage = null
-
       if (this.$refs.subjectForm) {
         this.$refs.subjectForm.resetValidation()
       }
@@ -759,15 +1104,12 @@ export default {
       this.isEdit = true
       this.previewImage = subject.icon || null
 
-      // Fallback: derive grade_ids from grades array if missing
       const gradeIds =
         Array.isArray(subject.grade_ids) && subject.grade_ids.length
           ? subject.grade_ids
           : (subject.grades || []).map(g => g.id)
 
-      let streams = Array.isArray(subject.al_streams)
-        ? subject.al_streams
-        : []
+      let streams = Array.isArray(subject.al_streams) ? subject.al_streams : []
 
       if (!streams.length && Array.isArray(subject.grades)) {
         streams = [
@@ -779,37 +1121,26 @@ export default {
         ]
       }
 
-      // Backward compatibility with old single-stream responses.
       if (!streams.length && subject.al_stream) {
         streams = [subject.al_stream]
       }
 
-      const category =
-        subject.grade_category || this.guessCategory(subject.grades)
-
+      const category = subject.grade_category || this.guessCategory(subject.grades)
       const translations = subject.translations || {}
 
       this.form = {
         id: subject.id,
-
         translations: {
           si: {
-            name: translations.si && translations.si.name
-              ? translations.si.name
-              : ''
+            name: translations.si && translations.si.name ? translations.si.name : ''
           },
           ta: {
-            name: translations.ta && translations.ta.name
-              ? translations.ta.name
-              : ''
+            name: translations.ta && translations.ta.name ? translations.ta.name : ''
           },
           en: {
-            name: translations.en && translations.en.name
-              ? translations.en.name
-              : (subject.name || '')
+            name: translations.en && translations.en.name ? translations.en.name : (subject.name || '')
           }
         },
-
         grade_category: category,
         grade_ids: gradeIds,
         al_streams: streams,
@@ -834,64 +1165,37 @@ export default {
 
       const category = this.form.grade_category
 
-      // Grades are required for school subjects.
-      if (
-        category !== 'gov' &&
-        (!Array.isArray(this.form.grade_ids) ||
-          this.form.grade_ids.length === 0)
-      ) {
+      if (category !== 'gov' && (!Array.isArray(this.form.grade_ids) || this.form.grade_ids.length === 0)) {
         this.notify('error', 'Please select at least one grade')
         return
       }
 
-      // A/L streams are required for A/L subjects.
-      if (
-        category === 'al' &&
-        (!Array.isArray(this.form.al_streams) ||
-          this.form.al_streams.length === 0)
-      ) {
+      if (category === 'al' && (!Array.isArray(this.form.al_streams) || this.form.al_streams.length === 0)) {
         this.notify('error', 'Please select at least one A/L stream')
         return
       }
 
       try {
         this.saving = true
-
         const formData = new FormData()
 
-        // Multilingual subject names
-        formData.append(
-          'translations[si][name]',
-          this.form.translations.si.name.trim()
-        )
-
-        formData.append(
-          'translations[ta][name]',
-          this.form.translations.ta.name.trim()
-        )
-
-        formData.append(
-          'translations[en][name]',
-          this.form.translations.en.name.trim()
-        )
-
+        formData.append('translations[si][name]', this.form.translations.si.name.trim())
+        formData.append('translations[ta][name]', this.form.translations.ta.name.trim())
+        formData.append('translations[en][name]', this.form.translations.en.name.trim())
         formData.append('grade_category', category)
         formData.append('color', this.form.color || '#3B82F6')
         formData.append('description', this.form.description || '')
 
-        // Grade IDs
         this.form.grade_ids.forEach((id) => {
           formData.append('grade_ids[]', id)
         })
 
-        // A/L streams (only for A/L)
         if (category === 'al') {
           this.form.al_streams.forEach((stream) => {
             formData.append('al_streams[]', stream)
           })
         }
 
-        // Subject icon
         if (this.form.icon instanceof File) {
           formData.append('icon', this.form.icon)
         }
@@ -900,26 +1204,15 @@ export default {
 
         if (this.isEdit) {
           formData.append('_method', 'PUT')
-
-          response = await this.$axios.post(
-            `/admin/subjects/${this.form.id}`,
-            formData
-          )
+          response = await this.$axios.post(`/admin/subjects/${this.form.id}`, formData)
         } else {
-          response = await this.$axios.post(
-            '/admin/subjects',
-            formData
-          )
+          response = await this.$axios.post('/admin/subjects', formData)
         }
 
         this.notify(
           'success',
-          (response &&
-            response.data &&
-            response.data.message) ||
-            (this.isEdit
-              ? 'Subject updated successfully'
-              : 'Subject created successfully')
+          (response && response.data && response.data.message) ||
+            (this.isEdit ? 'Subject updated successfully' : 'Subject created successfully')
         )
 
         this.dialog = false
@@ -927,7 +1220,6 @@ export default {
 
         await this.$nextTick()
         await this.loadSubjects()
-
         this.subjects = [...this.subjects]
       } catch (error) {
         console.error('Failed to save subject:', {
@@ -937,22 +1229,15 @@ export default {
         })
 
         let message = 'Failed to save subject'
-
         const data = error.response && error.response.data
 
         if (data) {
           if (data.message) {
             message = data.message
           }
-
           if (data.errors && typeof data.errors === 'object') {
             const firstField = Object.keys(data.errors)[0]
-
-            if (
-              firstField &&
-              Array.isArray(data.errors[firstField]) &&
-              data.errors[firstField].length
-            ) {
+            if (firstField && Array.isArray(data.errors[firstField]) && data.errors[firstField].length) {
               message = `${firstField}: ${data.errors[firstField][0]}`
             }
           }
@@ -964,27 +1249,28 @@ export default {
       }
     },
 
-    async deleteSubject (subject) {
-      if (
-        !window.confirm(
-          `Are you sure you want to delete ${subject.name}?`
-        )
-      ) {
+    askDelete (subject) {
+      this.deleteTarget = subject
+      this.deleteDialog = true
+    },
+
+    async confirmDelete () {
+      const subject = this.deleteTarget
+      if (!subject) {
         return
       }
 
       try {
-        const response = await this.$axios.delete(
-          `/admin/subjects/${subject.id}`
-        )
+        this.deleting = true
+        const response = await this.$axios.delete(`/admin/subjects/${subject.id}`)
 
         this.notify(
           'success',
-          (response &&
-            response.data &&
-            response.data.message) ||
-            'Subject deleted successfully'
+          (response && response.data && response.data.message) || 'Subject deleted successfully'
         )
+
+        this.deleteDialog = false
+        this.deleteTarget = null
 
         await this.loadSubjects()
         this.subjects = [...this.subjects]
@@ -996,12 +1282,12 @@ export default {
         })
 
         const msg =
-          (error.response &&
-            error.response.data &&
-            error.response.data.message) ||
+          (error.response && error.response.data && error.response.data.message) ||
           'Failed to delete subject'
 
         this.notify('error', msg)
+      } finally {
+        this.deleting = false
       }
     }
   }
@@ -1009,39 +1295,132 @@ export default {
 </script>
 
 <style scoped>
+/* ---------- Header ---------- */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
 .page-title {
   color: #F1F5F9;
   font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 700;
-  font-size: 24px;
+  font-size: 26px;
   margin: 0;
 }
 .page-subtitle {
   color: #94A3B8;
-  font-size: 13.5px;
-  margin: 4px 0 0;
-}
-
-.panel-card {
-  background: rgba(17, 25, 45, 0.72) !important;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 14px;
-}
-.panel-title {
-  color: #F1F5F9;
-  font-family: 'Sora', 'Poppins', sans-serif;
-  font-weight: 600;
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 560px;
+  margin: 6px 0 0;
 }
 
 .create-btn {
   background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
   color: #0B1120 !important;
   font-weight: 700;
+  letter-spacing: 0;
   text-transform: none;
   box-shadow: none !important;
 }
 
+.filter-alert {
+  background: rgba(59, 130, 246, 0.08) !important;
+}
+
+/* ---------- Stats ---------- */
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  background: rgba(17, 25, 45, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 12px;
+}
+.stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+.stat-icon.blue  { background: rgba(59, 130, 246, 0.14); color: #60A5FA; }
+.stat-icon.green { background: rgba(52, 211, 153, 0.14); color: #34D399; }
+.stat-icon.red   { background: rgba(248, 113, 113, 0.14); color: #F87171; }
+.stat-icon .v-icon { color: inherit !important; }
+.stat-value {
+  color: #F1F5F9;
+  font-family: 'Sora', 'Poppins', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.stat-label {
+  color: #94A3B8;
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+
+/* ---------- Panel + toolbar ---------- */
+.panel-card {
+  background: rgba(17, 25, 45, 0.72) !important;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 16px 8px 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+.category-tabs {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+.category-tabs ::v-deep .v-tabs-bar,
+.category-tabs ::v-deep .v-tabs-bar__content {
+  background: transparent !important;
+}
+.category-tab {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  font-size: 13.5px;
+  color: #94A3B8 !important;
+}
+.category-tab.v-tab--active { color: #22D3EE !important; }
+.tab-count {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #CBD5E1;
+  font-size: 11.5px;
+}
+.category-tab.v-tab--active .tab-count {
+  background: rgba(34, 211, 238, 0.16);
+  color: #22D3EE;
+}
+.toolbar-right {
+  display: flex;
+  gap: 10px;
+  flex: 0 1 460px;
+  min-width: 260px;
+}
+.search-field { flex: 1 1 auto; }
+.status-field { flex: 0 0 150px; }
+
+/* ---------- Form fields ---------- */
 .dark-field ::v-deep .v-input__control .v-input__slot {
   background: rgba(255, 255, 255, 0.03) !important;
   border-radius: 8px;
@@ -1064,7 +1443,7 @@ export default {
   color: #64748B !important;
 }
 
-/* Ensure the grades dropdown menu (rendered in body) is readable */
+/* Dropdown menus (rendered in body) */
 ::v-deep .v-menu__content .v-list {
   background: #0F1729 !important;
 }
@@ -1077,25 +1456,25 @@ export default {
 ::v-deep .v-menu__content .v-list-item:hover {
   background: rgba(255, 255, 255, 0.05) !important;
 }
+.menu-subheader { color: #64748B !important; }
 
-.dark-table {
-  background: transparent !important;
-}
-.dark-table ::v-deep table {
-  background: transparent;
-}
+/* ---------- Table ---------- */
+.dark-table { background: transparent !important; }
+.dark-table ::v-deep table { background: transparent; }
 .dark-table ::v-deep th {
   background: rgba(148, 163, 184, 0.05) !important;
   color: #94A3B8 !important;
-  font-size: 11.5px !important;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  height: 46px !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
 }
 .dark-table ::v-deep td {
   color: #E2E8F0 !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.08) !important;
-  font-size: 13.5px;
+  font-size: 14px;
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
 }
 .dark-table ::v-deep tbody tr:hover {
   background: rgba(255, 255, 255, 0.03) !important;
@@ -1104,48 +1483,124 @@ export default {
   color: #94A3B8 !important;
   border-top: 1px solid rgba(148, 163, 184, 0.12) !important;
 }
-
-.empty-text {
-  color: #64748B;
+.dark-table ::v-deep .v-data-footer .v-icon,
+.dark-table ::v-deep .v-select__selection {
+  color: #94A3B8 !important;
 }
 
-.color-swatch {
+/* Subject cell */
+.subject-cell {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 220px;
+}
+.subject-tile {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  color: #CBD5E1;
-  font-size: 12.5px;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px solid #3B82F6;
 }
-.color-dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  margin-right: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+.subject-name {
+  color: #F1F5F9;
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.3;
 }
-.color-preview {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
+.subject-id {
+  color: #64748B;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+/* Category chips: one hue per category */
+.cat-chip {
   display: inline-block;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: rgba(148, 163, 184, 0.14);
+  color: #CBD5E1;
 }
+.cat-scholarship { background: rgba(245, 158, 11, 0.14); color: #FBBF24; }
+.cat-ol          { background: rgba(34, 211, 238, 0.14); color: #22D3EE; }
+.cat-al          { background: rgba(167, 139, 250, 0.16); color: #A78BFA; }
+.cat-gov         { background: rgba(52, 211, 153, 0.14); color: #34D399; }
 
-.chip-green { background: rgba(52, 211, 153, 0.16) !important; color: #34D399 !important; }
-.chip-red { background: rgba(248, 113, 113, 0.16) !important; color: #F87171 !important; }
+.grade-summary {
+  display: inline-flex;
+  align-items: center;
+  color: #E2E8F0;
+  font-size: 13.5px;
+  cursor: default;
+  white-space: nowrap;
+}
+.grade-summary .v-icon { color: #64748B !important; }
+.muted { color: #64748B; font-size: 13px; }
 
-.edit-btn {
-  background: rgba(245, 158, 11, 0.12) !important;
-  color: #F59E0B !important;
+/* Status */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.status-pill.is-on  { background: rgba(52, 211, 153, 0.14); color: #34D399; }
+.status-pill.is-off { background: rgba(248, 113, 113, 0.14); color: #F87171; }
+
+/* Actions */
+.actions-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+.lessons-btn {
+  background: rgba(59, 130, 246, 0.16) !important;
+  color: #60A5FA !important;
+  font-weight: 600;
+  letter-spacing: 0;
   text-transform: none;
-  box-shadow: none !important;
 }
-.delete-btn {
-  background: rgba(248, 113, 113, 0.12) !important;
-  color: #F87171 !important;
-  text-transform: none;
-  box-shadow: none !important;
+.icon-btn.edit   { color: #FBBF24 !important; }
+.icon-btn.delete { color: #F87171 !important; }
+.icon-btn:hover  { background: rgba(255, 255, 255, 0.06); }
+.icon-btn:focus-visible,
+.lessons-btn:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
+
+/* Empty */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 44px 16px;
+  text-align: center;
+}
+.empty-title {
+  color: #E2E8F0;
+  font-weight: 600;
+  font-size: 16px;
+  margin-top: 10px;
+}
+.empty-text {
+  color: #64748B;
+  font-size: 13.5px;
+  margin-top: 4px;
 }
 
+/* ---------- Dialogs ---------- */
 .dialog-card {
   background: #0F1729 !important;
   border: 1px solid rgba(148, 163, 184, 0.16);
@@ -1154,19 +1609,96 @@ export default {
   color: #F1F5F9;
   font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 700;
+  padding: 20px 24px 8px !important;
 }
+.dialog-sub {
+  color: #94A3B8;
+  font-family: 'Roboto', sans-serif;
+  font-weight: 400;
+  font-size: 13.5px;
+  margin-top: 4px;
+}
+.dialog-body { padding: 8px 24px 8px !important; max-height: 68vh; }
 .dialog-actions {
   border-top: 1px solid rgba(148, 163, 184, 0.1);
-  padding-top: 12px;
+  padding: 12px 24px !important;
 }
+
+.form-section {
+  padding: 16px 0 4px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+  margin-bottom: 8px;
+}
+.form-section:last-child { border-bottom: 0; }
+.section-title {
+  color: #F1F5F9;
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.section-hint {
+  color: #94A3B8;
+  font-size: 13px;
+  margin: 2px 0 14px;
+}
+
+.swatch-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+.swatch.active { border-color: #F1F5F9; }
+.swatch:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
+.color-preview {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-block;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.icon-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -4px 0 16px;
+  color: #94A3B8;
+  font-size: 13px;
+}
+.icon-preview .v-image {
+  flex: 0 0 56px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.delete-text { color: #CBD5E1 !important; font-size: 14.5px; }
+.delete-text strong { color: #F1F5F9; }
+
 .cancel-btn {
   color: #94A3B8 !important;
   text-transform: none;
+  letter-spacing: 0;
 }
 .save-btn {
   background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
   color: #0B1120 !important;
   font-weight: 700;
+  letter-spacing: 0;
   text-transform: none;
+}
+.danger-btn {
+  background: #EF4444 !important;
+  color: #fff !important;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+@media (max-width: 600px) {
+  .toolbar-right { flex-basis: 100%; }
+  .status-field { flex-basis: 130px; }
 }
 </style>

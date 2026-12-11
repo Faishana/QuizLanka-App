@@ -1,40 +1,44 @@
 <template>
   <div>
-    <!-- Page Header -->
-    <div class="mb-6">
-      <div class="d-flex align-center mb-2">
-        <v-btn
-          icon
-          small
-          class="mr-2"
-          @click="$router.back()"
-        >
-          <v-icon>mdi-arrow-left</v-icon>
-        </v-btn>
+    <!-- ============ PAGE HEADER ============ -->
+    <div class="page-head mb-6">
+      <v-btn
+        icon
+        class="back-btn mr-3"
+        aria-label="Go back"
+        @click="$router.back()"
+      >
+        <v-icon>mdi-arrow-left</v-icon>
+      </v-btn>
 
+      <div>
         <h1 class="page-title">
-          Lesson Management
+          Lessons
         </h1>
+        <p class="page-subtitle">
+          Choose a grade and subject, then add and organise its lessons under each school term.
+        </p>
       </div>
-
-      <p class="page-subtitle">
-        Manage lessons according to grade, subject and school terms.
-      </p>
     </div>
 
-    <!-- Grade, Stream and Subject Selection -->
-    <v-card class="panel-card mb-4" flat>
-      <v-card-text>
-        <v-row>
+    <!-- ============ SELECTION ============ -->
+    <v-card class="panel-card mb-5" flat>
+      <v-card-text class="pa-5">
+        <div class="section-label mb-3">
+          What do you want to manage?
+        </div>
+
+        <v-row dense>
           <!-- Grade -->
-          <v-col cols="12" sm="6">
+          <v-col cols="12" :md="isAlGrade ? 4 : 6">
             <v-select
               v-model="gradeId"
               :items="filteredGrades"
               item-text="name"
               item-value="id"
-              label="Select Grade"
+              label="Grade"
               placeholder="Choose a grade"
+              prepend-inner-icon="mdi-school-outline"
               outlined
               clearable
               hide-details
@@ -45,18 +49,15 @@
           </v-col>
 
           <!-- A/L Stream (only for A/L grades) -->
-          <v-col
-            v-if="isAlGrade"
-            cols="12"
-            sm="6"
-          >
+          <v-col v-if="isAlGrade" cols="12" md="4">
             <v-select
               v-model="alStream"
               :items="alStreams"
               item-text="name"
               item-value="value"
-              label="Select A/L Stream"
-              placeholder="Choose your A/L stream"
+              label="A/L stream"
+              placeholder="Choose a stream"
+              prepend-inner-icon="mdi-transit-connection-variant"
               outlined
               clearable
               hide-details
@@ -66,14 +67,15 @@
           </v-col>
 
           <!-- Subject -->
-          <v-col cols="12" sm="6">
+          <v-col cols="12" :md="isAlGrade ? 4 : 6">
             <v-select
               v-model="subjectId"
               :items="gradeSubjects"
               item-text="name"
               item-value="id"
-              label="Select Subject"
-              placeholder="Choose a subject"
+              label="Subject"
+              :placeholder="subjectPlaceholder"
+              prepend-inner-icon="mdi-book-open-variant"
               outlined
               clearable
               hide-details
@@ -85,105 +87,92 @@
           </v-col>
         </v-row>
 
-        <div v-if="grade && subject" class="d-flex flex-wrap mt-2">
-          <v-chip small color="primary" outlined class="mr-2">
-            <v-icon left small>
-              mdi-school
-            </v-icon>
-            {{ grade.name }}
-          </v-chip>
-
-          <v-chip
-            v-if="isAlGrade && selectedStreamName"
-            small
-            color="info"
-            outlined
-            class="mr-2"
-          >
-            <v-icon left small>
-              mdi-transit-connection-variant
-            </v-icon>
-            {{ selectedStreamName }}
-          </v-chip>
-
-          <v-chip small color="success" outlined>
-            <v-icon left small>
-              mdi-book-open-variant
-            </v-icon>
-            {{ subject.name }}
-          </v-chip>
+        <div v-if="hint" class="select-hint mt-3">
+          <v-icon size="16" class="mr-1">
+            mdi-information-outline
+          </v-icon>
+          {{ hint }}
         </div>
       </v-card-text>
     </v-card>
 
-    <!-- Lessons Card -->
+    <!-- ============ LESSONS PANEL ============ -->
     <v-card class="panel-card" flat>
-      <v-card-title class="panel-title d-flex align-center flex-wrap">
-        <div>
-          Lessons
-          <div class="text-caption grey--text mt-1">
-            Organize lessons under each school term
+      <!-- Context bar -->
+      <div class="context-bar">
+        <div class="context-main">
+          <div class="context-title">
+            <template v-if="grade && subject">
+              {{ subject.name }}
+            </template>
+            <template v-else>
+              Lessons
+            </template>
+          </div>
+
+          <div v-if="grade && subject" class="context-meta">
+            <span class="meta-chip">
+              <v-icon size="14">mdi-school-outline</v-icon>
+              {{ grade.name }}
+            </span>
+            <span v-if="isAlGrade && selectedStreamName" class="meta-chip">
+              <v-icon size="14">mdi-transit-connection-variant</v-icon>
+              {{ selectedStreamName }}
+            </span>
+          </div>
+          <div v-else class="context-meta muted">
+            Lessons appear here once you pick a grade and subject.
           </div>
         </div>
 
-        <v-spacer />
-
         <v-btn
-          class="create-btn mt-2 mt-sm-0"
+          class="create-btn"
           :disabled="!grade || !subject"
           @click="openCreateDialog"
         >
           <v-icon left size="18">
             mdi-plus
           </v-icon>
-          Add Lesson
+          Add lesson
         </v-btn>
-      </v-card-title>
+      </div>
 
       <!-- Term Tabs -->
       <v-tabs
         v-model="activeTab"
         background-color="transparent"
-        color="primary"
+        color="#22D3EE"
         show-arrows
-        class="term-tabs px-4"
+        class="term-tabs px-2"
         @change="onTermChange"
       >
         <v-tab
           v-for="term in terms"
           :key="term.id"
+          class="term-tab"
         >
           {{ term.name }}
-          <v-chip
-            x-small
-            class="ml-2"
-            color="primary"
-            outlined
-          >
-            {{ termCounts[term.id] || 0 }}
-          </v-chip>
+          <span class="tab-count">{{ termCounts[term.id] || 0 }}</span>
         </v-tab>
       </v-tabs>
 
-      <v-divider />
+      <v-divider class="divider" />
 
-      <v-card-text>
-        <div v-if="selectedTerm" class="d-flex align-center mb-4">
+      <v-card-text class="pa-5">
+        <div v-if="selectedTerm && grade && subject" class="term-head mb-4">
           <div>
-            <h3 class="text-h6 font-weight-bold">
+            <h2 class="term-title">
               {{ selectedTerm.name }}
-            </h3>
-            <div class="text-caption grey--text">
+            </h2>
+            <div class="muted">
               {{ selectedTerm.description || 'Lessons assigned to this term' }}
             </div>
           </div>
 
-          <v-spacer />
-
           <v-btn
             small
             text
-            color="primary"
+            class="refresh-btn"
             :loading="loading"
             @click="loadLessons"
           >
@@ -194,299 +183,341 @@
           </v-btn>
         </div>
 
-        <!-- Loading -->
-        <div v-if="loading" class="text-center pa-10">
-          <v-progress-circular
-            indeterminate
-            color="primary"
-            size="35"
+        <!-- Loading skeletons -->
+        <div v-if="loading">
+          <v-skeleton-loader
+            v-for="n in 3"
+            :key="n"
+            type="list-item-two-line"
+            class="skeleton mb-3"
           />
-          <div class="mt-3 grey--text">
-            Loading lessons...
+        </div>
+
+        <!-- Lessons list -->
+        <div v-else-if="lessons.length" class="lesson-list">
+          <div
+            v-for="(lesson, index) in lessons"
+            :key="lesson.id"
+            class="lesson-card"
+          >
+            <div class="lesson-number" :title="`Lesson ${index + 1}`">
+              {{ index + 1 }}
+            </div>
+
+            <div class="lesson-body">
+              <div class="lesson-title">
+                {{ lesson.title }}
+              </div>
+              <div class="lesson-desc" :class="{ 'is-empty': !lesson.description }">
+                {{ lesson.description || 'No description added' }}
+              </div>
+
+              <div class="lesson-meta">
+                <span class="status-pill" :class="lesson.is_active ? 'is-on' : 'is-off'">
+                  <span class="status-dot" />
+                  {{ lesson.is_active ? 'Active' : 'Inactive' }}
+                </span>
+
+                <span
+                  v-for="term in (lesson.exam_terms || [])"
+                  :key="term.id"
+                  class="meta-chip"
+                >
+                  {{ term.name }}
+                </span>
+
+                <span class="lang-group">
+                  <v-tooltip
+                    v-for="loc in languages"
+                    :key="'lang-' + loc.code"
+                    top
+                  >
+                    <template #activator="{ on, attrs }">
+                      <span
+                        class="lang-badge"
+                        :class="{ done: hasTranslation(lesson, loc.code) }"
+                        v-bind="attrs"
+                        v-on="on"
+                      >
+                        {{ loc.code.toUpperCase() }}
+                      </span>
+                    </template>
+                    <span>
+                      {{ loc.name }}:
+                      {{ hasTranslation(lesson, loc.code) ? 'added' : 'missing' }}
+                    </span>
+                  </v-tooltip>
+                </span>
+              </div>
+            </div>
+
+            <div class="lesson-actions">
+              <v-tooltip top>
+                <template #activator="{ on, attrs }">
+                  <v-btn
+                    icon
+                    small
+                    class="icon-btn edit"
+                    aria-label="Edit lesson"
+                    v-bind="attrs"
+                    v-on="on"
+                    @click="editLesson(lesson)"
+                  >
+                    <v-icon size="18">
+                      mdi-pencil-outline
+                    </v-icon>
+                  </v-btn>
+                </template>
+                <span>Edit</span>
+              </v-tooltip>
+
+              <v-tooltip top>
+                <template #activator="{ on, attrs }">
+                  <v-btn
+                    icon
+                    small
+                    class="icon-btn delete"
+                    aria-label="Delete lesson"
+                    v-bind="attrs"
+                    v-on="on"
+                    @click="askDelete(lesson)"
+                  >
+                    <v-icon size="18">
+                      mdi-trash-can-outline
+                    </v-icon>
+                  </v-btn>
+                </template>
+                <span>Delete</span>
+              </v-tooltip>
+            </div>
           </div>
         </div>
 
-        <!-- Lessons List -->
-        <div v-else-if="lessons.length">
-          <v-list class="lesson-list" two-line>
-            <v-list-item
-              v-for="(lesson, index) in lessons"
-              :key="lesson.id"
-              class="lesson-item mb-2"
-            >
-              <v-list-item-avatar color="primary" size="42">
-                <span class="white--text font-weight-bold">
-                  {{ index + 1 }}
-                </span>
-              </v-list-item-avatar>
-
-              <v-list-item-content>
-                <v-list-item-title class="font-weight-bold">
-                  {{ lesson.title }}
-                </v-list-item-title>
-
-                <v-list-item-subtitle>
-                  {{ lesson.description || 'No description added' }}
-                </v-list-item-subtitle>
-
-                <div class="mt-2">
-                  <v-chip
-                    x-small
-                    :color="lesson.is_active ? 'success' : 'error'"
-                    outlined
-                  >
-                    {{ lesson.is_active ? 'Active' : 'Inactive' }}
-                  </v-chip>
-
-                  <v-chip
-                    v-for="term in (lesson.exam_terms || [])"
-                    :key="term.id"
-                    x-small
-                    class="ml-1"
-                    color="primary"
-                    outlined
-                  >
-                    {{ term.name }}
-                  </v-chip>
-
-                  <v-chip
-                    v-for="locale in ['en', 'si', 'ta']"
-                    :key="'lang-' + locale"
-                    x-small
-                    outlined
-                    class="ml-1"
-                    :color="
-                      lesson.translations &&
-                        lesson.translations.some(t => t.locale === locale && t.title)
-                        ? 'success'
-                        : 'grey'
-                    "
-                  >
-                    {{ locale.toUpperCase() }}
-                  </v-chip>
-                </div>
-              </v-list-item-content>
-
-              <v-list-item-action>
-                <div class="d-flex align-center">
-                  <v-btn
-                    icon
-                    small
-                    color="primary"
-                    @click="editLesson(lesson)"
-                  >
-                    <v-icon small>
-                      mdi-pencil
-                    </v-icon>
-                  </v-btn>
-
-                  <v-btn
-                    icon
-                    small
-                    color="error"
-                    @click="deleteLesson(lesson)"
-                  >
-                    <v-icon small>
-                      mdi-delete
-                    </v-icon>
-                  </v-btn>
-                </div>
-              </v-list-item-action>
-            </v-list-item>
-          </v-list>
-        </div>
-
-        <!-- Empty State -->
-        <div v-else class="empty-state text-center pa-10">
-          <v-icon size="55" color="grey lighten-1">
-            mdi-book-open-page-variant-outline
+        <!-- Empty states -->
+        <div v-else class="empty-state">
+          <v-icon size="48" color="#475569">
+            {{ grade && subject ? 'mdi-book-open-page-variant-outline' : 'mdi-cursor-default-click-outline' }}
           </v-icon>
 
-          <h3 class="mt-4 mb-2">
-            No Lessons Found
-          </h3>
+          <template v-if="!grade || !subject">
+            <div class="empty-title">
+              Pick a grade and subject
+            </div>
+            <div class="empty-text">
+              {{ hint || 'Use the selectors above to start managing lessons.' }}
+            </div>
+          </template>
 
-          <p class="grey--text">
-            <template v-if="!grade || !subject">
-              Please select a grade and subject to manage lessons.
-            </template>
-            <template v-else>
-              No lessons have been added to {{ selectedTerm ? selectedTerm.name : 'this term' }} yet.
-            </template>
-          </p>
-
-          <v-btn
-            class="create-btn mt-3"
-            :disabled="!grade || !subject"
-            @click="openCreateDialog"
-          >
-            <v-icon left small>
-              mdi-plus
-            </v-icon>
-            Add First Lesson
-          </v-btn>
+          <template v-else>
+            <div class="empty-title">
+              No lessons in {{ selectedTerm ? selectedTerm.name : 'this term' }} yet
+            </div>
+            <div class="empty-text">
+              Add the first lesson for {{ subject.name }}.
+            </div>
+            <v-btn class="create-btn mt-4" @click="openCreateDialog">
+              <v-icon left size="18">
+                mdi-plus
+              </v-icon>
+              Add first lesson
+            </v-btn>
+          </template>
         </div>
       </v-card-text>
     </v-card>
 
-    <!-- Create / Edit Dialog -->
+    <!-- ============ CREATE / EDIT DIALOG ============ -->
     <v-dialog
       v-model="dialog"
-      max-width="700"
+      max-width="720"
       persistent
+      scrollable
     >
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
-          {{ isEdit ? 'Edit Lesson' : 'Add New Lesson' }}
+          <div>
+            {{ isEdit ? 'Edit lesson' : 'Add lesson' }}
+            <div class="dialog-sub">
+              <span v-if="grade">{{ grade.name }}</span>
+              <span v-if="isAlGrade && selectedStreamName"> · {{ selectedStreamName }}</span>
+              <span v-if="subject"> · {{ subject.name }}</span>
+            </div>
+          </div>
 
           <v-spacer />
 
-          <v-btn icon small :disabled="saving" @click="closeDialog">
+          <v-btn icon small aria-label="Close" :disabled="saving" @click="closeDialog">
             <v-icon>mdi-close</v-icon>
           </v-btn>
         </v-card-title>
 
-        <v-card-text>
+        <v-card-text class="dialog-body">
           <v-form ref="lessonForm">
-            <v-text-field
-              :value="grade ? grade.name : ''"
-              label="Grade"
-              outlined
-              readonly
-              class="dark-field mt-3"
-            />
+            <!-- Language details -->
+            <section class="form-section">
+              <h3 class="section-title">
+                Lesson details
+              </h3>
+              <p class="section-hint">
+                English is required. Add Sinhala and Tamil so every student sees the lesson in their language.
+              </p>
 
-            <v-text-field
-              v-if="isAlGrade && selectedStreamName"
-              :value="selectedStreamName"
-              label="A/L Stream"
-              outlined
-              readonly
-              class="dark-field"
-            />
+              <v-tabs
+                v-model="languageTab"
+                background-color="transparent"
+                color="#22D3EE"
+                grow
+                class="lang-tabs mb-4"
+              >
+                <v-tab class="lang-tab">
+                  English
+                  <span class="req">Required</span>
+                </v-tab>
+                <v-tab class="lang-tab">
+                  සිංහල
+                  <v-icon v-if="form.translations.si.title" size="14" color="#34D399" class="ml-1">
+                    mdi-check-circle
+                  </v-icon>
+                </v-tab>
+                <v-tab class="lang-tab">
+                  தமிழ்
+                  <v-icon v-if="form.translations.ta.title" size="14" color="#34D399" class="ml-1">
+                    mdi-check-circle
+                  </v-icon>
+                </v-tab>
+              </v-tabs>
 
-            <v-text-field
-              :value="subject ? subject.name : ''"
-              label="Subject"
-              outlined
-              readonly
-              class="dark-field"
-            />
+              <v-tabs-items v-model="languageTab" class="transparent-items">
+                <!-- English -->
+                <v-tab-item>
+                  <v-text-field
+                    v-model="form.translations.en.title"
+                    label="Lesson title (English)"
+                    placeholder="Enter lesson title in English"
+                    outlined
+                    dense
+                    class="dark-field mt-1"
+                    :rules="[
+                      v => !!(v && v.trim()) || 'English lesson title is required'
+                    ]"
+                  />
 
-            <!-- Multilingual Lesson Details -->
-            <v-tabs
-              v-model="languageTab"
-              background-color="transparent"
-              color="primary"
-              grow
-              class="mb-4"
-            >
-              <v-tab>English</v-tab>
-              <v-tab>සිංහල</v-tab>
-              <v-tab>தமிழ்</v-tab>
-            </v-tabs>
+                  <v-textarea
+                    v-model="form.translations.en.description"
+                    label="Description (English)"
+                    placeholder="Enter lesson description in English"
+                    outlined
+                    dense
+                    rows="3"
+                    class="dark-field"
+                  />
+                </v-tab-item>
 
-            <v-tabs-items v-model="languageTab">
-              <!-- English -->
-              <v-tab-item>
-                <v-text-field
-                  v-model="form.translations.en.title"
-                  label="Lesson Title (English)"
-                  placeholder="Enter lesson title in English"
-                  outlined
-                  class="dark-field mt-3"
-                  :rules="[
-                    v => !!(v && v.trim()) || 'English lesson title is required'
-                  ]"
+                <!-- Sinhala -->
+                <v-tab-item>
+                  <v-text-field
+                    v-model="form.translations.si.title"
+                    label="පාඩමේ නම (සිංහල)"
+                    placeholder="පාඩමේ නම ඇතුළත් කරන්න"
+                    outlined
+                    dense
+                    class="dark-field mt-1"
+                  />
+
+                  <v-textarea
+                    v-model="form.translations.si.description"
+                    label="විස්තරය (සිංහල)"
+                    placeholder="පාඩමේ විස්තරය ඇතුළත් කරන්න"
+                    outlined
+                    dense
+                    rows="3"
+                    class="dark-field"
+                  />
+                </v-tab-item>
+
+                <!-- Tamil -->
+                <v-tab-item>
+                  <v-text-field
+                    v-model="form.translations.ta.title"
+                    label="பாடத்தின் தலைப்பு (தமிழ்)"
+                    placeholder="பாடத்தின் தலைப்பை உள்ளிடவும்"
+                    outlined
+                    dense
+                    class="dark-field mt-1"
+                  />
+
+                  <v-textarea
+                    v-model="form.translations.ta.description"
+                    label="விளக்கம் (தமிழ்)"
+                    placeholder="பாடத்தின் விளக்கத்தை உள்ளிடவும்"
+                    outlined
+                    dense
+                    rows="3"
+                    class="dark-field"
+                  />
+                </v-tab-item>
+              </v-tabs-items>
+            </section>
+
+            <!-- Placement -->
+            <section class="form-section">
+              <h3 class="section-title">
+                Term and order
+              </h3>
+              <p class="section-hint">
+                Choose the term this lesson belongs to and where it appears in the list.
+              </p>
+
+              <v-radio-group
+                v-model="form.term_id"
+                label="Term"
+                row
+                mandatory
+                class="mt-0"
+                :rules="[
+                  v => !!v || 'Please select a term'
+                ]"
+              >
+                <v-radio
+                  v-for="term in terms"
+                  :key="term.id"
+                  :label="term.name"
+                  :value="term.id"
                 />
+              </v-radio-group>
 
-                <v-textarea
-                  v-model="form.translations.en.description"
-                  label="Description (English)"
-                  placeholder="Enter lesson description in English"
-                  outlined
-                  rows="3"
-                  class="dark-field"
-                />
-              </v-tab-item>
-
-              <!-- Sinhala -->
-              <v-tab-item>
-                <v-text-field
-                  v-model="form.translations.si.title"
-                  label="පාඩමේ නම (සිංහල)"
-                  placeholder="පාඩමේ නම ඇතුළත් කරන්න"
-                  outlined
-                  class="dark-field mt-3"
-                />
-
-                <v-textarea
-                  v-model="form.translations.si.description"
-                  label="විස්තරය (සිංහල)"
-                  placeholder="පාඩමේ විස්තරය ඇතුළත් කරන්න"
-                  outlined
-                  rows="3"
-                  class="dark-field"
-                />
-              </v-tab-item>
-
-              <!-- Tamil -->
-              <v-tab-item>
-                <v-text-field
-                  v-model="form.translations.ta.title"
-                  label="பாடத்தின் தலைப்பு (தமிழ்)"
-                  placeholder="பாடத்தின் தலைப்பை உள்ளிடவும்"
-                  outlined
-                  class="dark-field mt-3"
-                />
-
-                <v-textarea
-                  v-model="form.translations.ta.description"
-                  label="விளக்கம் (தமிழ்)"
-                  placeholder="பாடத்தின் விளக்கத்தை உள்ளிடவும்"
-                  outlined
-                  rows="3"
-                  class="dark-field"
-                />
-              </v-tab-item>
-            </v-tabs-items>
-
-            <v-radio-group
-              v-model="form.term_id"
-              label="Select Term"
-              row
-              mandatory
-              :rules="[
-                v => !!v || 'Please select a term'
-              ]"
-            >
-              <v-radio
-                v-for="term in terms"
-                :key="term.id"
-                :label="term.name"
-                :value="term.id"
+              <v-text-field
+                v-model.number="form.sort_order"
+                label="Display order (0 shows first)"
+                type="number"
+                min="0"
+                outlined
+                dense
+                class="dark-field"
+                :rules="[
+                  v => v !== null && v !== '' && Number(v) >= 0 || 'Enter a valid order'
+                ]"
               />
-            </v-radio-group>
 
-            <v-text-field
-              v-model.number="form.sort_order"
-              label="Display Order"
-              type="number"
-              min="0"
-              outlined
-              class="dark-field"
-              :rules="[
-                v => v !== null && v !== '' && Number(v) >= 0 || 'Enter a valid order'
-              ]"
-            />
-
-            <v-switch
-              v-model="form.is_active"
-              label="Active"
-              color="success"
-              inset
-              class="mt-2"
-            />
+              <div class="active-row">
+                <div>
+                  <div class="active-title">
+                    Visible to students
+                  </div>
+                  <div class="muted">
+                    Turn off to hide the lesson without deleting it.
+                  </div>
+                </div>
+                <v-switch
+                  v-model="form.is_active"
+                  color="success"
+                  inset
+                  hide-details
+                  class="mt-0 pt-0"
+                  :aria-label="form.is_active ? 'Active' : 'Inactive'"
+                />
+              </div>
+            </section>
           </v-form>
         </v-card-text>
 
@@ -508,7 +539,34 @@
             :disabled="saving"
             @click="saveLesson"
           >
-            {{ isEdit ? 'Update Lesson' : 'Save Lesson' }}
+            {{ isEdit ? 'Save changes' : 'Create lesson' }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- ============ DELETE CONFIRM ============ -->
+    <v-dialog v-model="deleteDialog" max-width="420" persistent>
+      <v-card class="dialog-card">
+        <v-card-title class="dialog-title">
+          Delete this lesson?
+        </v-card-title>
+        <v-card-text class="delete-text">
+          <strong>{{ deleteTarget ? deleteTarget.title : '' }}</strong>
+          will be removed. This can’t be undone.
+        </v-card-text>
+        <v-card-actions class="dialog-actions">
+          <v-spacer />
+          <v-btn text class="cancel-btn" :disabled="deleting" @click="deleteDialog = false">
+            Keep lesson
+          </v-btn>
+          <v-btn
+            class="danger-btn"
+            :loading="deleting"
+            :disabled="deleting"
+            @click="confirmDelete"
+          >
+            Delete lesson
           </v-btn>
         </v-card-actions>
       </v-card>
@@ -524,7 +582,10 @@ export default {
     return {
       loading: false,
       saving: false,
+      deleting: false,
       dialog: false,
+      deleteDialog: false,
+      deleteTarget: null,
       isEdit: false,
 
       gradeId: null,
@@ -539,6 +600,12 @@ export default {
 
       gradesLoading: false,
       subjectsLoading: false,
+
+      languages: [
+        { code: 'en', name: 'English' },
+        { code: 'si', name: 'Sinhala' },
+        { code: 'ta', name: 'Tamil' }
+      ],
 
       alStreams: [
         { name: 'Biological Science', value: 'bio' },
@@ -611,6 +678,26 @@ export default {
 
     selectedTerm () {
       return this.terms[this.activeTab] || null
+    },
+
+    /** Tells the admin what to do next. */
+    hint () {
+      if (!this.gradeId) {
+        return 'Start by choosing a grade.'
+      }
+      if (this.isAlGrade && !this.alStream) {
+        return 'A/L grades need a stream. Choose one to see its subjects.'
+      }
+      if (!this.subjectId) {
+        return 'Now choose a subject.'
+      }
+      return ''
+    },
+
+    subjectPlaceholder () {
+      if (!this.gradeId) { return 'Choose a grade first' }
+      if (this.isAlGrade && !this.alStream) { return 'Choose a stream first' }
+      return 'Choose a subject'
     }
   },
 
@@ -644,6 +731,13 @@ export default {
       } else {
         console.log(message)
       }
+    },
+
+    hasTranslation (lesson, locale) {
+      return Boolean(
+        lesson.translations &&
+        lesson.translations.some(t => t.locale === locale && t.title)
+      )
     },
 
     getResponseData (response) {
@@ -1021,6 +1115,11 @@ export default {
       const valid = this.$refs.lessonForm.validate()
 
       if (!valid) {
+        // The required English field lives on the first tab: show it.
+        const enTitle = this.form.translations.en.title
+        if (!enTitle || !enTitle.trim()) {
+          this.languageTab = 0
+        }
         return
       }
 
@@ -1123,21 +1222,29 @@ export default {
       }
     },
 
-    async deleteLesson (lesson) {
-      const confirmed = window.confirm(
-        `Are you sure you want to delete "${lesson.title}"?`
-      )
+    askDelete (lesson) {
+      this.deleteTarget = lesson
+      this.deleteDialog = true
+    },
 
-      if (!confirmed) {
+    async confirmDelete () {
+      const lesson = this.deleteTarget
+
+      if (!lesson) {
         return
       }
 
       try {
+        this.deleting = true
+
         await this.$axios.delete(
           `/admin/lessons/${lesson.id}`
         )
 
         this.notify('success', 'Lesson deleted successfully.')
+
+        this.deleteDialog = false
+        this.deleteTarget = null
 
         await this.loadLessons()
         await this.loadAllTermCounts()
@@ -1151,6 +1258,8 @@ export default {
           'Failed to delete lesson.'
 
         this.notify('error', message)
+      } finally {
+        this.deleting = false
       }
     }
   }
@@ -1158,60 +1267,391 @@ export default {
 </script>
 
 <style scoped>
-.info-card {
-  border-radius: 12px;
+/* ---------- Header ---------- */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+}
+.back-btn {
+  margin-top: 2px;
+  background: rgba(148, 163, 184, 0.1) !important;
+  color: #CBD5E1 !important;
+}
+.page-title {
+  color: #F1F5F9;
+  font-family: 'Sora', 'Poppins', sans-serif;
+  font-weight: 700;
+  font-size: 26px;
+  margin: 0;
+}
+.page-subtitle {
+  color: #94A3B8;
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 580px;
+  margin: 6px 0 0;
 }
 
-.info-label {
-  font-size: 12px;
-  color: #9ca3af;
-  margin-bottom: 4px;
+.panel-card {
+  background: rgba(17, 25, 45, 0.72) !important;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 14px;
+  overflow: hidden;
 }
 
-.info-value {
-  font-size: 17px;
+.section-label {
+  color: #E2E8F0;
   font-weight: 600;
+  font-size: 15px;
+}
+.select-hint {
+  display: flex;
+  align-items: center;
+  color: #22D3EE;
+  font-size: 13px;
+}
+.select-hint .v-icon { color: #22D3EE !important; }
+.muted { color: #64748B; font-size: 13px; }
+
+/* ---------- Buttons ---------- */
+.create-btn {
+  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: none !important;
+}
+.create-btn.v-btn--disabled {
+  opacity: 0.45;
+}
+.cancel-btn {
+  color: #94A3B8 !important;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.refresh-btn {
+  color: #22D3EE !important;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.save-btn {
+  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.danger-btn {
+  background: #EF4444 !important;
+  color: #fff !important;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-.term-tabs {
-  min-height: 55px;
+/* ---------- Fields ---------- */
+.dark-field ::v-deep .v-input__control .v-input__slot {
+  background: rgba(255, 255, 255, 0.03) !important;
+  border-radius: 8px;
+}
+.dark-field ::v-deep fieldset {
+  border-color: rgba(148, 163, 184, 0.25) !important;
+}
+.dark-field ::v-deep input,
+.dark-field ::v-deep textarea,
+.dark-field ::v-deep .v-select__selection {
+  color: #F1F5F9 !important;
+}
+.dark-field ::v-deep .v-label {
+  color: #94A3B8 !important;
+}
+.dark-field.v-input--is-focused ::v-deep fieldset {
+  border-color: #22D3EE !important;
+}
+.dark-field ::v-deep .v-icon {
+  color: #64748B !important;
 }
 
-.lesson-list {
-  background: transparent;
+::v-deep .v-menu__content .v-list {
+  background: #0F1729 !important;
+}
+::v-deep .v-menu__content .v-list-item__title {
+  color: #E2E8F0 !important;
+}
+::v-deep .v-menu__content .v-list-item--active {
+  background: rgba(34, 211, 238, 0.12) !important;
+}
+::v-deep .v-menu__content .v-list-item:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
 }
 
-.lesson-item {
-  border: 1px solid rgba(128, 128, 128, 0.18);
-  border-radius: 10px;
-  padding: 8px 12px;
+/* ---------- Context bar ---------- */
+.context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 18px 20px 12px;
 }
-
-.lesson-item:hover {
-  background: rgba(128, 128, 128, 0.05);
-}
-
-.empty-state {
-  border: 1px dashed rgba(128, 128, 128, 0.3);
-  border-radius: 12px;
-}
-
-.empty-state h3 {
+.context-title {
+  color: #F1F5F9;
+  font-family: 'Sora', 'Poppins', sans-serif;
+  font-weight: 600;
   font-size: 18px;
+}
+.context-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.12);
+  color: #CBD5E1;
+  font-size: 12.5px;
+}
+.meta-chip .v-icon { color: #94A3B8 !important; }
+
+/* ---------- Tabs ---------- */
+.term-tabs { background: transparent !important; }
+.term-tabs ::v-deep .v-tabs-bar,
+.term-tabs ::v-deep .v-tabs-bar__content {
+  background: transparent !important;
+}
+.term-tab {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  font-size: 14px;
+  color: #94A3B8 !important;
+}
+.term-tab.v-tab--active { color: #22D3EE !important; }
+.tab-count {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #CBD5E1;
+  font-size: 11.5px;
+}
+.term-tab.v-tab--active .tab-count {
+  background: rgba(34, 211, 238, 0.16);
+  color: #22D3EE;
+}
+.divider { border-color: rgba(148, 163, 184, 0.12) !important; }
+
+.term-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.term-title {
+  color: #F1F5F9;
+  font-size: 16px;
   font-weight: 600;
 }
 
+/* ---------- Lesson cards ---------- */
+.skeleton { background: rgba(255, 255, 255, 0.03) !important; border-radius: 12px; }
+
+.lesson-list { display: flex; flex-direction: column; gap: 10px; }
+.lesson-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 12px;
+}
+.lesson-card:hover {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(148, 163, 184, 0.26);
+}
+.lesson-number {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.18);
+  color: #A5B4FC;
+  font-weight: 700;
+  font-size: 14px;
+}
+.lesson-body { flex: 1 1 auto; min-width: 0; }
+.lesson-title {
+  color: #F1F5F9;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.lesson-desc {
+  color: #94A3B8;
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin-top: 3px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lesson-desc.is-empty { color: #475569; font-style: italic; }
+
+.lesson-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.status-pill.is-on  { background: rgba(52, 211, 153, 0.14); color: #34D399; }
+.status-pill.is-off { background: rgba(248, 113, 113, 0.14); color: #F87171; }
+
+.lang-group { display: inline-flex; gap: 4px; margin-left: 4px; }
+.lang-badge {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px dashed rgba(148, 163, 184, 0.35);
+  color: #64748B;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: default;
+}
+.lang-badge.done {
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.12);
+  color: #34D399;
+}
+
+.lesson-actions { display: flex; gap: 2px; flex: 0 0 auto; }
+.icon-btn.edit   { color: #FBBF24 !important; }
+.icon-btn.delete { color: #F87171 !important; }
+.icon-btn:hover  { background: rgba(255, 255, 255, 0.06); }
+.icon-btn:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
+
+/* ---------- Empty ---------- */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 44px 16px;
+  border: 1px dashed rgba(148, 163, 184, 0.25);
+  border-radius: 12px;
+}
+.empty-title {
+  color: #E2E8F0;
+  font-weight: 600;
+  font-size: 16px;
+  margin-top: 10px;
+}
+.empty-text {
+  color: #64748B;
+  font-size: 13.5px;
+  margin-top: 4px;
+}
+
+/* ---------- Dialogs ---------- */
 .dialog-card {
+  background: #0F1729 !important;
+  border: 1px solid rgba(148, 163, 184, 0.16);
   border-radius: 14px;
 }
-
 .dialog-title {
+  color: #F1F5F9;
+  font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 700;
+  padding: 20px 24px 8px !important;
+}
+.dialog-sub {
+  color: #94A3B8;
+  font-family: 'Roboto', sans-serif;
+  font-weight: 400;
+  font-size: 13.5px;
+  margin-top: 4px;
+}
+.dialog-body { padding: 8px 24px !important; max-height: 68vh; }
+.dialog-actions {
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  padding: 12px 24px !important;
 }
 
+.form-section {
+  padding: 14px 0 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+  margin-bottom: 8px;
+}
+.form-section:last-child { border-bottom: 0; }
+.section-title {
+  color: #F1F5F9;
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.section-hint {
+  color: #94A3B8;
+  font-size: 13px;
+  margin: 2px 0 14px;
+}
+
+.lang-tabs ::v-deep .v-tabs-bar { background: transparent !important; }
+.lang-tab {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  color: #94A3B8 !important;
+}
+.lang-tab.v-tab--active { color: #22D3EE !important; }
+.req {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #FBBF24;
+  font-size: 10.5px;
+}
+.transparent-items { background: transparent !important; }
+
+.dialog-card ::v-deep .v-label { color: #94A3B8 !important; }
+.dialog-card ::v-deep .v-radio .v-label { color: #E2E8F0 !important; }
+
+.active-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+}
+.active-title { color: #E2E8F0; font-weight: 600; font-size: 14px; }
+
+.delete-text { color: #CBD5E1 !important; font-size: 14.5px; }
+.delete-text strong { color: #F1F5F9; }
+
 @media (max-width: 600px) {
-  .lesson-item {
-    padding: 6px;
-  }
+  .lesson-card { padding: 12px; gap: 12px; }
 }
 </style>

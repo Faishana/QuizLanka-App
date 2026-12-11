@@ -9,7 +9,7 @@
           Questions
         </h1>
         <p class="page-subtitle">
-          Review, edit and manage the question bank.
+          Review submitted questions, fix them, and approve what students will see.
         </p>
       </div>
     </div>
@@ -29,182 +29,231 @@
         </v-tab>
       </v-tabs>
 
+      <!-- What the current tab means -->
+      <div class="tab-hint" :class="'tab-hint--' + tabHint.tone">
+        <v-icon size="18" class="mr-2">
+          {{ tabHint.icon }}
+        </v-icon>
+        {{ tabHint.text }}
+      </div>
+
       <!-- =====================================================
            FILTERS
       ====================================================== -->
-      <div class="filter-bar">
-        <v-text-field
-          v-model="search"
-          class="dark-field filter-search"
-          prepend-inner-icon="mdi-magnify"
-          label="Search questions"
-          dense
-          outlined
-          clearable
-          hide-details
-          @input="onSearchInput"
-        />
+      <div class="filter-panel">
+        <!-- Row 1: search + question attributes -->
+        <div class="filter-row">
+          <v-text-field
+            v-model="search"
+            class="dark-field filter-search"
+            prepend-inner-icon="mdi-magnify"
+            label="Search question text"
+            dense
+            outlined
+            clearable
+            hide-details
+            @input="onSearchInput"
+          />
 
-        <!-- Grade (uses filteredGrades — excludes Government grades) -->
-        <v-select
-          v-model="filters.grade_id"
-          class="dark-field filter-select"
-          :items="filteredGrades"
-          item-text="name"
-          item-value="id"
-          label="Grade"
-          dense
-          outlined
-          clearable
-          hide-details
-          @change="onGradeChange"
-        />
+          <v-select
+            v-model="filters.medium"
+            class="dark-field filter-select"
+            :items="mediumOptions"
+            item-text="text"
+            item-value="value"
+            label="Medium"
+            dense
+            outlined
+            clearable
+            hide-details
+            @change="applyFilters"
+          />
 
-        <v-select
-          v-if="isGovGrade"
-          v-model="filters.government_exam_id"
-          class="dark-field filter-select filter-select--wide"
-          :items="governmentExams"
-          item-text="name"
-          item-value="id"
-          label="Government Exam"
-          dense
-          outlined
-          clearable
-          hide-details
-          :loading="loadingGovernmentExams"
-          @change="onGovernmentExamChange"
-        />
+          <v-select
+            v-model="filters.difficulty"
+            class="dark-field filter-select"
+            :items="difficultyOptions"
+            item-text="text"
+            item-value="value"
+            label="Difficulty"
+            dense
+            outlined
+            clearable
+            hide-details
+            @change="applyFilters"
+          />
 
-        <v-select
-          v-if="isGovGrade && filters.government_exam_id"
-          v-model="filters.government_exam_subject_id"
-          class="dark-field filter-select filter-select--wide"
-          :items="governmentExamSubjects"
-          item-text="name"
-          item-value="id"
-          label="Government Exam Subject"
-          dense
-          outlined
-          clearable
-          hide-details
-          :loading="loadingGovernmentSubjects"
-          @change="applyFilters"
-        />
+          <v-spacer />
 
-        <v-select
-          v-else-if="filters.grade_id && !isGovGrade"
-          v-model="filters.subject_id"
-          class="dark-field filter-select"
-          :items="subjects"
-          item-text="name"
-          item-value="id"
-          label="Subject"
-          dense
-          outlined
-          clearable
-          hide-details
-          :loading="loadingSubjects"
-          @change="onSubjectChange"
-        />
+          <span class="result-count">
+            {{ totalQuestions }} {{ totalQuestions === 1 ? 'question' : 'questions' }}
+          </span>
 
-        <!-- Term Filter -->
-        <v-select
-          v-if="filters.grade_id && !isGovGrade"
-          v-model="filters.term_id"
-          class="dark-field filter-select"
-          :items="terms"
-          item-text="name"
-          item-value="id"
-          label="Term"
-          dense
-          outlined
-          clearable
-          hide-details
-          :loading="loadingTerms"
-          :disabled="!filters.subject_id"
-          @change="onTermChange"
-        />
+          <v-tooltip bottom>
+            <template #activator="{ on }">
+              <v-btn
+                icon
+                class="refresh-btn"
+                :loading="loading"
+                v-on="on"
+                @click="loadQuestions"
+              >
+                <v-icon>mdi-refresh</v-icon>
+              </v-btn>
+            </template>
+            Refresh
+          </v-tooltip>
+        </div>
 
-        <!-- Lesson Filter (now requires Term to be selected first) -->
-        <v-select
-          v-if="filters.grade_id && filters.subject_id && filters.term_id && !isGovGrade"
-          v-model="filters.lesson_id"
-          class="dark-field filter-select filter-select--wide"
-          :items="lessons"
-          item-text="title"
-          item-value="id"
-          label="Lesson"
-          dense
-          outlined
-          clearable
-          hide-details
-          :loading="loadingLessons"
-          :disabled="!filters.term_id"
-          @change="applyFilters"
-        />
+        <!-- Row 2: browse by curriculum (each step unlocks the next) -->
+        <div class="filter-row filter-row--cascade">
+          <span class="cascade-label">
+            <v-icon size="16" color="#64748B" class="mr-1">mdi-sitemap-outline</v-icon>
+            Browse by
+          </span>
 
-        <v-select
-          v-model="filters.medium"
-          class="dark-field filter-select"
-          :items="mediumOptions"
-          item-text="text"
-          item-value="value"
-          label="Medium"
-          dense
-          outlined
-          clearable
-          hide-details
-          @change="applyFilters"
-        />
+          <!-- Grade (excludes Government grades) -->
+          <v-select
+            v-model="filters.grade_id"
+            class="dark-field filter-select"
+            :items="filteredGrades"
+            item-text="name"
+            item-value="id"
+            label="Grade"
+            dense
+            outlined
+            clearable
+            hide-details
+            @change="onGradeChange"
+          />
 
-        <v-select
-          v-model="filters.difficulty"
-          class="dark-field filter-select"
-          :items="difficultyOptions"
-          item-text="text"
-          item-value="value"
-          label="Difficulty"
-          dense
-          outlined
-          clearable
-          hide-details
-          @change="applyFilters"
-        />
-
-        <v-btn
-          v-if="hasActiveFilters"
-          text
-          small
-          class="clear-btn"
-          @click="clearFilters"
-        >
-          <v-icon left size="16">
-            mdi-filter-remove-outline
+          <v-icon size="18" color="#475569">
+            mdi-chevron-right
           </v-icon>
-          Clear filters
-        </v-btn>
 
-        <v-spacer />
+          <!-- Government exam path -->
+          <template v-if="isGovGrade">
+            <v-select
+              v-model="filters.government_exam_id"
+              class="dark-field filter-select filter-select--wide"
+              :items="governmentExams"
+              item-text="name"
+              item-value="id"
+              label="Government Exam"
+              dense
+              outlined
+              clearable
+              hide-details
+              :loading="loadingGovernmentExams"
+              @change="onGovernmentExamChange"
+            />
 
-        <span class="result-count">
-          {{ totalQuestions }} {{ totalQuestions === 1 ? 'question' : 'questions' }}
-        </span>
+            <v-icon size="18" color="#475569">
+              mdi-chevron-right
+            </v-icon>
 
-        <v-tooltip bottom>
-          <template #activator="{ on }">
-            <v-btn
-              icon
-              class="refresh-btn"
-              :loading="loading"
-              v-on="on"
-              @click="loadQuestions"
-            >
-              <v-icon>mdi-refresh</v-icon>
-            </v-btn>
+            <v-select
+              v-model="filters.government_exam_subject_id"
+              class="dark-field filter-select filter-select--wide"
+              :items="governmentExamSubjects"
+              item-text="name"
+              item-value="id"
+              label="Exam Subject"
+              dense
+              outlined
+              clearable
+              hide-details
+              :disabled="!filters.government_exam_id"
+              :loading="loadingGovernmentSubjects"
+              @change="applyFilters"
+            />
           </template>
-          Refresh
-        </v-tooltip>
+
+          <!-- Normal school path: Subject > Term > Lesson -->
+          <template v-else>
+            <v-select
+              v-model="filters.subject_id"
+              class="dark-field filter-select"
+              :items="subjects"
+              item-text="name"
+              item-value="id"
+              label="Subject"
+              dense
+              outlined
+              clearable
+              hide-details
+              :disabled="!filters.grade_id"
+              :loading="loadingSubjects"
+              @change="onSubjectChange"
+            />
+
+            <v-icon size="18" color="#475569">
+              mdi-chevron-right
+            </v-icon>
+
+            <v-select
+              v-model="filters.term_id"
+              class="dark-field filter-select"
+              :items="terms"
+              item-text="name"
+              item-value="id"
+              label="Term"
+              dense
+              outlined
+              clearable
+              hide-details
+              :loading="loadingTerms"
+              :disabled="!filters.grade_id || !filters.subject_id"
+              @change="onTermChange"
+            />
+
+            <v-icon size="18" color="#475569">
+              mdi-chevron-right
+            </v-icon>
+
+            <v-select
+              v-model="filters.lesson_id"
+              class="dark-field filter-select filter-select--wide"
+              :items="lessons"
+              item-text="title"
+              item-value="id"
+              label="Lesson"
+              dense
+              outlined
+              clearable
+              hide-details
+              :loading="loadingLessons"
+              :disabled="!filters.grade_id || !filters.subject_id || !filters.term_id"
+              @change="applyFilters"
+            />
+          </template>
+        </div>
+
+        <!-- Row 3: what is currently applied -->
+        <div v-if="activeFilterChips.length" class="chips-row">
+          <span class="chips-label">Filtered by</span>
+
+          <v-chip
+            v-for="chip in activeFilterChips"
+            :key="chip.key"
+            small
+            close
+            class="filter-chip"
+            @click:close="removeFilter(chip.key)"
+          >
+            <span class="chip-key">{{ chip.label }}:</span>
+            {{ chip.text }}
+          </v-chip>
+
+          <v-btn
+            text
+            small
+            class="clear-btn"
+            @click="clearFilters"
+          >
+            Clear all
+          </v-btn>
+        </div>
       </div>
 
       <!-- =====================================================
@@ -249,7 +298,7 @@
               <v-icon x-small color="#34D399">
                 mdi-check-circle
               </v-icon>
-              <span>{{ item.correct_answer }}. {{ item.correct_option_text || 'N/A' }}</span>
+              <span>Answer: {{ item.correct_answer }}. {{ item.correct_option_text || 'N/A' }}</span>
             </div>
           </div>
         </template>
@@ -361,7 +410,7 @@
               mdi-text-box-search-outline
             </v-icon>
             <div class="mt-2">
-              No questions match these filters.
+              {{ hasActiveFilters ? 'No questions match these filters.' : 'No questions in this stage yet.' }}
             </div>
             <v-btn
               v-if="hasActiveFilters"
@@ -617,7 +666,10 @@
 
           <!-- Term & Lesson - Manual Quiz Questions Only -->
           <template v-if="editForm.manual_quiz_id">
-            <v-row class="mt-3">
+            <div class="edit-label mt-5">
+              Where it belongs
+            </div>
+            <v-row>
               <!-- Term -->
               <v-col cols="12" md="6">
                 <v-select
@@ -699,7 +751,10 @@
           </div>
 
           <!-- Medium / Difficulty / Correct answer -->
-          <v-row class="mt-3">
+          <div class="edit-label mt-5">
+            Details
+          </div>
+          <v-row>
             <v-col cols="12" md="4">
               <v-select
                 v-model="editForm.medium"
@@ -743,7 +798,7 @@
 
           <!-- Options -->
           <div class="edit-label mt-5">
-            Options
+            Options <span class="optional">The highlighted one is the correct answer</span>
           </div>
           <div
             v-for="(option, index) in editForm.options"
@@ -1000,7 +1055,7 @@ export default {
         { text: 'Grade / Subject', value: 'grade_subject', sortable: false, width: '190' },
         { text: 'Medium', value: 'medium', sortable: false, width: '95' },
         { text: 'Difficulty', value: 'difficulty', width: '115' },
-        { text: 'Status', value: 'review_status', width: '145' },
+        { text: 'Review status', value: 'review_status', width: '150' },
         { text: '', value: 'actions', sortable: false, align: 'end', width: '130' }
       ]
     }
@@ -1033,6 +1088,58 @@ export default {
         f.review_status ||
         (this.search && this.search.trim())
       )
+    },
+
+    // Explains, in plain words, what the selected status tab means
+    tabHint () {
+      const hints = [
+        { tone: 'neutral', icon: 'mdi-database-outline', text: 'Every question in the bank. Use the tabs to focus on one review stage.' },
+        { tone: 'amber', icon: 'mdi-clipboard-clock-outline', text: 'Waiting for your review. Approve a question, or reject it with a reason.' },
+        { tone: 'green', icon: 'mdi-check-circle-outline', text: 'Approved questions. Students can see these.' },
+        { tone: 'red', icon: 'mdi-undo-variant', text: 'Rejected questions. Edit them, then send them for review again.' }
+      ]
+      return hints[this.statusTab] || hints[0]
+    },
+
+    // Chips that show exactly which filters are applied (status is shown by the tabs)
+    activeFilterChips () {
+      const f = this.filters
+      const chips = []
+
+      const nameFrom = (list, id, field = 'name') => {
+        const found = (list || []).find(item => Number(item.id) === Number(id))
+        return found ? found[field] : `#${id}`
+      }
+
+      if (this.search && this.search.trim()) {
+        chips.push({ key: 'search', label: 'Search', text: `"${this.search.trim()}"` })
+      }
+      if (f.grade_id) {
+        chips.push({ key: 'grade', label: 'Grade', text: nameFrom(this.grades, f.grade_id) })
+      }
+      if (f.government_exam_id) {
+        chips.push({ key: 'gov_exam', label: 'Exam', text: nameFrom(this.governmentExams, f.government_exam_id) })
+      }
+      if (f.government_exam_subject_id) {
+        chips.push({ key: 'gov_subject', label: 'Exam subject', text: nameFrom(this.governmentExamSubjects, f.government_exam_subject_id) })
+      }
+      if (f.subject_id) {
+        chips.push({ key: 'subject', label: 'Subject', text: nameFrom(this.subjects, f.subject_id) })
+      }
+      if (f.term_id) {
+        chips.push({ key: 'term', label: 'Term', text: nameFrom(this.terms, f.term_id) })
+      }
+      if (f.lesson_id) {
+        chips.push({ key: 'lesson', label: 'Lesson', text: nameFrom(this.lessons, f.lesson_id, 'title') })
+      }
+      if (f.medium) {
+        chips.push({ key: 'medium', label: 'Medium', text: this.getMediumShort(f.medium) })
+      }
+      if (f.difficulty) {
+        chips.push({ key: 'difficulty', label: 'Difficulty', text: this.capitalize(f.difficulty) })
+      }
+
+      return chips
     },
 
     sortedDetailOptions () {
@@ -1434,6 +1541,51 @@ export default {
     onTabChange (index) {
       this.filters.review_status = this.statusTabs[index].value
       this.applyFilters()
+    },
+
+    // Removes one applied filter (from the "Filtered by" chips) using the same handlers as the dropdowns
+    removeFilter (key) {
+      switch (key) {
+        case 'search':
+          clearTimeout(this.searchTimeout)
+          this.search = ''
+          this.applyFilters()
+          break
+        case 'grade':
+          this.filters.grade_id = null
+          this.onGradeChange(null)
+          break
+        case 'gov_exam':
+          this.filters.government_exam_id = null
+          this.onGovernmentExamChange(null)
+          break
+        case 'gov_subject':
+          this.filters.government_exam_subject_id = null
+          this.applyFilters()
+          break
+        case 'subject':
+          this.filters.subject_id = null
+          this.onSubjectChange()
+          break
+        case 'term':
+          this.filters.term_id = null
+          this.onTermChange(null)
+          break
+        case 'lesson':
+          this.filters.lesson_id = null
+          this.applyFilters()
+          break
+        case 'medium':
+          this.filters.medium = null
+          this.applyFilters()
+          break
+        case 'difficulty':
+          this.filters.difficulty = null
+          this.applyFilters()
+          break
+        default:
+          break
+      }
     },
 
     clearFilters () {
@@ -2077,7 +2229,7 @@ export default {
 }
 
 /* =========================================================
-   TABS + FILTERS
+   TABS + HINT
 ========================================================= */
 .status-tabs {
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
@@ -2093,20 +2245,71 @@ export default {
 .status-tabs ::v-deep .v-tab--active { color: #22D3EE !important; }
 .status-tabs ::v-deep .v-tabs-slider { background: #22D3EE; }
 
-.filter-bar {
+.tab-hint {
+  display: flex;
+  align-items: center;
+  padding: 10px 20px;
+  font-size: 13px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+  border-left: 3px solid transparent;
+}
+.tab-hint--neutral { background: rgba(148, 163, 184, 0.05); color: #94A3B8; border-left-color: #64748B; }
+.tab-hint--amber { background: rgba(245, 158, 11, 0.07); color: #FBBF24; border-left-color: #F59E0B; }
+.tab-hint--green { background: rgba(52, 211, 153, 0.07); color: #34D399; border-left-color: #34D399; }
+.tab-hint--red { background: rgba(248, 113, 113, 0.07); color: #F87171; border-left-color: #F87171; }
+
+/* =========================================================
+   FILTERS
+========================================================= */
+.filter-panel {
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+}
+.filter-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  padding: 14px 16px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
 }
+.filter-row--cascade {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(148, 163, 184, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.cascade-label {
+  display: inline-flex;
+  align-items: center;
+  color: #94A3B8;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  margin-right: 4px;
+}
+
 .filter-search { flex: 1 1 240px; max-width: 320px; }
 .filter-select { flex: 0 1 150px; min-width: 130px; }
 .filter-select--wide { flex-basis: 200px; min-width: 170px; }
 .clear-btn { color: #22D3EE !important; text-transform: none; font-weight: 600; }
 .refresh-btn { color: #22D3EE !important; }
 .result-count { color: #94A3B8; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+
+.chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.chips-label { color: #64748B; font-size: 12px; font-weight: 600; }
+.filter-chip {
+  background: rgba(34, 211, 238, 0.12) !important;
+  color: #22D3EE !important;
+}
+.filter-chip ::v-deep .v-icon { color: #22D3EE !important; }
+.chip-key { color: #94A3B8; margin-right: 4px; }
 
 /* =========================================================
    FIELDS
@@ -2125,6 +2328,7 @@ export default {
 .dark-field ::v-deep .v-icon,
 .dark-field ::v-deep .v-input__prepend-outer .v-icon { color: #64748B !important; }
 .dark-field ::v-deep .v-file-input__text--placeholder { color: #94A3B8 !important; }
+.dark-field.v-input--is-disabled { opacity: 0.55; }
 
 /* =========================================================
    TABLE
@@ -2180,11 +2384,9 @@ export default {
 /* question cell: text always starts at the same left edge */
 .question-cell { min-width: 220px; max-width: 560px; }
 .question-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  line-height: 1.55;
+  line-height: 1.6;
   color: #F1F5F9;
+  word-break: break-word;
 }
 .answer-line {
   display: flex;
@@ -2197,13 +2399,7 @@ export default {
 .answer-line span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .grade-subject { display: flex; flex-direction: column; line-height: 1.35; max-width: 180px; }
-.grade-name {
-  color: #F1F5F9;
-  font-weight: 600;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
+.grade-name { color: #F1F5F9; font-weight: 600; }
 .subject-name {
   color: #94A3B8;
   font-size: 12px;
@@ -2411,5 +2607,6 @@ export default {
 @media (max-width: 960px) {
   .filter-search { max-width: none; flex-basis: 100%; }
   .result-count { display: none; }
+  .filter-row--cascade .v-icon { display: none; }
 }
 </style>

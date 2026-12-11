@@ -1,173 +1,348 @@
 <template>
-  <div>
-    <div class="mb-6">
-      <h1 class="page-title">
-        Grades
-      </h1>
-      <p class="page-subtitle">
-        Manage grade levels, MCQ time limits and question counts.
-      </p>
+  <div class="grades-page">
+    <!-- =====================================================
+         HEADER
+    ====================================================== -->
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">
+          Grades
+        </h1>
+        <p class="page-subtitle">
+          Manage grade levels, MCQ time limits and question counts.
+        </p>
+      </div>
+
+      <v-btn class="create-btn" @click="openCreateDialog">
+        <v-icon left size="18">
+          mdi-plus
+        </v-icon>
+        Add Grade
+      </v-btn>
     </div>
 
+    <!-- =====================================================
+         SUMMARY
+    ====================================================== -->
+    <v-row class="summary-row">
+      <v-col v-for="card in summaryCards" :key="card.label" cols="6" md="3">
+        <div class="summary-card">
+          <div class="summary-icon" :class="card.tone">
+            <v-icon>{{ card.icon }}</v-icon>
+          </div>
+          <div>
+            <div class="summary-label">
+              {{ card.label }}
+            </div>
+            <div class="summary-value">
+              {{ card.value }}
+            </div>
+          </div>
+        </div>
+      </v-col>
+    </v-row>
+
     <v-card class="panel-card" flat>
-      <v-card-title class="panel-title d-flex align-center flex-wrap">
-        Grades List
+      <!-- =====================================================
+           CATEGORY TABS
+      ====================================================== -->
+      <v-tabs
+        v-model="categoryTab"
+        background-color="transparent"
+        show-arrows
+        class="category-tabs"
+      >
+        <v-tab v-for="tab in categoryTabs" :key="tab.key">
+          {{ tab.label }}
+          <span class="tab-count">{{ tab.count }}</span>
+        </v-tab>
+      </v-tabs>
+
+      <!-- =====================================================
+           FILTERS
+      ====================================================== -->
+      <div class="filter-bar">
+        <v-text-field
+          v-model="search"
+          class="dark-field filter-search"
+          prepend-inner-icon="mdi-magnify"
+          label="Search grades"
+          outlined
+          dense
+          clearable
+          hide-details
+        />
+
+        <v-select
+          v-model="statusFilter"
+          class="dark-field filter-select"
+          :items="statusOptions"
+          item-text="text"
+          item-value="value"
+          label="Status"
+          outlined
+          dense
+          clearable
+          hide-details
+        />
+
+        <v-btn
+          v-if="hasActiveFilters"
+          text
+          small
+          class="clear-btn"
+          @click="clearFilters"
+        >
+          Clear filters
+        </v-btn>
 
         <v-spacer />
 
-        <v-text-field
-          v-model="search"
-          append-icon="mdi-magnify"
-          label="Search Grades"
-          outlined
-          dense
-          hide-details
-          class="dark-field mr-4"
-          style="max-width: 280px"
-        />
+        <span class="result-count">
+          {{ filteredGrades.length }} {{ filteredGrades.length === 1 ? 'grade' : 'grades' }}
+        </span>
 
-        <v-btn class="create-btn" @click="openCreateDialog">
-          <v-icon left size="18">
-            mdi-plus
-          </v-icon>
-          Add Grade
-        </v-btn>
-      </v-card-title>
+        <v-tooltip bottom>
+          <template #activator="{ on }">
+            <v-btn
+              icon
+              class="refresh-btn"
+              :loading="loading"
+              v-on="on"
+              @click="loadGrades"
+            >
+              <v-icon>mdi-refresh</v-icon>
+            </v-btn>
+          </template>
+          Refresh
+        </v-tooltip>
+      </div>
 
+      <!-- =====================================================
+           TABLE
+      ====================================================== -->
       <v-data-table
         :headers="headers"
-        :items="grades"
-        :search="search"
+        :items="filteredGrades"
         :loading="loading"
+        loading-text="Loading grades..."
+        :items-per-page="20"
+        :footer-props="{ 'items-per-page-options': [10, 20, 50, -1] }"
         class="dark-table"
       >
+        <template #item.name="{ item }">
+          <div class="grade-cell">
+            <div class="grade-name">
+              {{ item.name }}
+            </div>
+            <div v-if="translationLine(item)" class="grade-translations">
+              {{ translationLine(item) }}
+            </div>
+          </div>
+        </template>
+
+        <template #item.category="{ item }">
+          <span class="category-pill" :class="'category-pill--' + categoryTone(item.category)">
+            {{ categoryLabel(item.category) }}
+          </span>
+        </template>
+
         <template #item.mcq_duration_minutes="{ item }">
-          <v-chip small color="blue" outlined>
-            {{ item.mcq_duration_minutes }} Minutes
-          </v-chip>
+          <span class="metric">
+            <v-icon size="16" color="#38BDF8">mdi-clock-outline</v-icon>
+            <strong>{{ item.mcq_duration_minutes }}</strong> min
+          </span>
         </template>
 
         <template #item.mcq_question_count="{ item }">
-          <v-chip small color="purple" outlined>
-            {{ item.mcq_question_count }} Questions
-          </v-chip>
+          <span class="metric">
+            <v-icon size="16" color="#A78BFA">mdi-help-circle-outline</v-icon>
+            <strong>{{ item.mcq_question_count }}</strong> questions
+          </span>
         </template>
 
         <template #item.is_active="{ item }">
-          <v-chip
-            small
-            :class="item.is_active ? 'chip-green' : 'chip-red'"
-          >
+          <span class="status-pill" :class="item.is_active ? 'status-pill--active' : 'status-pill--inactive'">
+            <span class="status-dot" />
             {{ item.is_active ? 'Active' : 'Inactive' }}
-          </v-chip>
+          </span>
         </template>
 
         <template #item.actions="{ item }">
-          <v-btn small class="subjects-btn mr-2" @click="viewSubjects(item)">
-            Subjects
-          </v-btn>
+          <div class="row-actions">
+            <v-btn small class="subjects-btn" @click="viewSubjects(item)">
+              <v-icon left size="16">
+                mdi-book-open-page-variant-outline
+              </v-icon>
+              Subjects
+            </v-btn>
 
-          <v-btn small class="edit-btn mr-2" @click="editGrade(item)">
-            Edit
-          </v-btn>
+            <v-tooltip bottom>
+              <template #activator="{ on }">
+                <v-btn icon small class="act-edit" v-on="on" @click="editGrade(item)">
+                  <v-icon size="19">
+                    mdi-pencil-outline
+                  </v-icon>
+                </v-btn>
+              </template>
+              Edit
+            </v-tooltip>
 
-          <v-btn small class="delete-btn" @click="deleteGrade(item)">
-            Delete
-          </v-btn>
+            <v-tooltip bottom>
+              <template #activator="{ on }">
+                <v-btn icon small class="act-delete" v-on="on" @click="deleteGrade(item)">
+                  <v-icon size="19">
+                    mdi-delete-outline
+                  </v-icon>
+                </v-btn>
+              </template>
+              Delete
+            </v-tooltip>
+          </div>
         </template>
 
         <template #no-data>
-          <div class="text-center pa-8 empty-text">
-            No grades found
+          <div class="text-center pa-10 empty-text">
+            <v-icon size="36" color="#475569">
+              mdi-school-outline
+            </v-icon>
+            <div class="mt-2">
+              {{ hasActiveFilters ? 'No grades match these filters.' : 'No grades found' }}
+            </div>
+            <v-btn
+              v-if="hasActiveFilters"
+              text
+              small
+              class="clear-btn mt-2"
+              @click="clearFilters"
+            >
+              Clear filters
+            </v-btn>
           </div>
         </template>
       </v-data-table>
     </v-card>
 
-    <!-- Create / Edit Grade Dialog -->
-    <v-dialog v-model="createDialog" max-width="650">
+    <!-- =====================================================
+         CREATE / EDIT DIALOG
+    ====================================================== -->
+    <v-dialog v-model="createDialog" max-width="680" scrollable>
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
           {{ form.id ? 'Edit Grade' : 'Create Grade' }}
         </v-card-title>
 
-        <v-card-text>
+        <v-card-text class="dialog-body">
+          <!-- Names -->
+          <div class="form-section-title">
+            Grade name
+          </div>
+          <div class="form-section-hint">
+            Enter the name in all three languages.
+          </div>
+
           <v-text-field
             v-model="form.translations.si.name"
-            label="Grade Name (Sinhala)"
+            label="Sinhala"
             placeholder="උදා: 10 ශ්‍රේණිය"
             outlined
-            required
-            class="dark-field mt-4"
+            dense
+            hide-details
+            class="dark-field mb-3"
           />
 
           <v-text-field
             v-model="form.translations.ta.name"
-            label="Grade Name (Tamil)"
+            label="Tamil"
             placeholder="உதாரணம்: தரம் 10"
             outlined
-            required
-            class="dark-field"
+            dense
+            hide-details
+            class="dark-field mb-3"
           />
 
           <v-text-field
             v-model="form.translations.en.name"
-            label="Grade Name (English)"
+            label="English"
             placeholder="Example: Grade 10"
             outlined
-            required
+            dense
+            hide-details
             class="dark-field"
           />
 
-          <v-select
-            v-model="form.category"
-            :items="categoryOptions"
-            item-text="text"
-            item-value="value"
-            label="Category"
-            outlined
-            required
-            class="dark-field"
-          />
+          <!-- Category + status -->
+          <div class="form-section-title mt-6">
+            Category and status
+          </div>
 
-          <v-divider class="my-4" />
+          <v-row>
+            <v-col cols="12" sm="7">
+              <v-select
+                v-model="form.category"
+                :items="categoryOptions"
+                item-text="text"
+                item-value="value"
+                label="Category"
+                outlined
+                dense
+                hide-details
+                class="dark-field"
+              />
+            </v-col>
 
-          <h3 class="mb-3">
-            MCQ Quiz Settings
-          </h3>
+            <v-col cols="12" sm="5" class="d-flex align-center">
+              <v-switch
+                v-model="form.is_active"
+                :label="form.is_active ? 'Active' : 'Inactive'"
+                color="#22D3EE"
+                inset
+                hide-details
+                class="dark-switch mt-0"
+              />
+            </v-col>
+          </v-row>
 
-          <v-text-field
-            v-model.number="form.mcq_duration_minutes"
-            label="MCQ Time Limit (Minutes)"
-            type="number"
-            min="1"
-            max="300"
-            outlined
-            required
-            class="dark-field"
-            hint="Time allowed for each quiz level"
-            persistent-hint
-          />
+          <!-- MCQ settings -->
+          <div class="form-section-title mt-6">
+            MCQ quiz settings
+          </div>
+          <div class="form-section-hint">
+            These apply to each quiz level of this grade.
+          </div>
 
-          <v-text-field
-            v-model.number="form.mcq_question_count"
-            label="MCQ Question Count"
-            type="number"
-            min="1"
-            max="200"
-            outlined
-            required
-            class="dark-field mt-4"
-            hint="Number of questions assigned to each quiz level"
-            persistent-hint
-          />
+          <v-row>
+            <v-col cols="12" sm="6">
+              <v-text-field
+                v-model.number="form.mcq_duration_minutes"
+                label="Time limit"
+                type="number"
+                min="1"
+                max="300"
+                suffix="minutes"
+                outlined
+                dense
+                class="dark-field"
+                hint="Between 1 and 300"
+                persistent-hint
+              />
+            </v-col>
 
-          <v-switch
-            v-model="form.is_active"
-            label="Active"
-            color="#22D3EE"
-            class="dark-switch mt-4"
-          />
+            <v-col cols="12" sm="6">
+              <v-text-field
+                v-model.number="form.mcq_question_count"
+                label="Number of questions"
+                type="number"
+                min="1"
+                max="200"
+                outlined
+                dense
+                class="dark-field"
+                hint="Between 1 and 200"
+                persistent-hint
+              />
+            </v-col>
+          </v-row>
         </v-card-text>
 
         <v-card-actions class="dialog-actions">
@@ -187,6 +362,36 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <!-- =====================================================
+         DELETE DIALOG
+    ====================================================== -->
+    <v-dialog v-model="deleteDialog" max-width="460">
+      <v-card class="dialog-card">
+        <v-card-title class="dialog-title dialog-title--danger">
+          Delete grade
+        </v-card-title>
+        <v-card-text class="dialog-body">
+          Are you sure you want to delete
+          <strong class="delete-name">"{{ gradeToDelete ? gradeToDelete.name : '' }}"</strong>?
+          <br><br>
+          This can't be undone.
+        </v-card-text>
+        <v-card-actions class="dialog-actions">
+          <v-spacer />
+          <v-btn text class="cancel-btn" @click="deleteDialog = false">
+            Cancel
+          </v-btn>
+          <v-btn class="delete-confirm-btn" :loading="deleting" @click="confirmDelete">
+            Delete
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <v-snackbar v-model="snackbar.show" :color="snackbar.color" :timeout="3500" bottom>
+      {{ snackbar.message }}
+    </v-snackbar>
   </div>
 </template>
 
@@ -198,16 +403,28 @@ export default {
     return {
       loading: false,
       saving: false,
+      deleting: false,
       createDialog: false,
+      deleteDialog: false,
+      gradeToDelete: null,
 
       grades: [],
       search: '',
+      statusFilter: null,
+      categoryTab: 0,
+
+      snackbar: { show: false, message: '', color: 'success' },
 
       categoryOptions: [
         { text: 'Primary', value: 'primary' },
         { text: 'O/L', value: 'ol' },
         { text: 'A/L', value: 'al' },
         { text: 'Government Exam', value: 'gov' }
+      ],
+
+      statusOptions: [
+        { text: 'Active', value: 'active' },
+        { text: 'Inactive', value: 'inactive' }
       ],
 
       form: {
@@ -225,13 +442,89 @@ export default {
       },
 
       headers: [
-        { text: 'ID', value: 'id' },
-        { text: 'Name', value: 'name' },
-        { text: 'Category', value: 'category' },
-        { text: 'MCQ Time', value: 'mcq_duration_minutes' },
-        { text: 'Questions', value: 'mcq_question_count' },
-        { text: 'Status', value: 'is_active' },
-        { text: 'Actions', value: 'actions', sortable: false }
+        { text: 'ID', value: 'id', width: '70' },
+        { text: 'Grade', value: 'name' },
+        { text: 'Category', value: 'category', width: '170' },
+        { text: 'MCQ time', value: 'mcq_duration_minutes', width: '130' },
+        { text: 'Questions per quiz', value: 'mcq_question_count', width: '170' },
+        { text: 'Status', value: 'is_active', width: '120' },
+        { text: '', value: 'actions', sortable: false, align: 'end', width: '240' }
+      ]
+    }
+  },
+
+  computed: {
+    // Tabs: All + the known categories + any other category the API returns
+    categoryTabs () {
+      const knownKeys = this.categoryOptions.map(option => option.value)
+      const extraKeys = [...new Set(this.grades.map(grade => grade.category))]
+        .filter(key => key && !knownKeys.includes(key))
+
+      const tabs = [
+        { key: 'all', label: 'All', value: null },
+        ...this.categoryOptions.map(option => ({ key: option.value, label: option.text, value: option.value })),
+        ...extraKeys.map(key => ({ key, label: this.categoryLabel(key), value: key }))
+      ]
+
+      return tabs.map(tab => ({
+        ...tab,
+        count: tab.value
+          ? this.grades.filter(grade => grade.category === tab.value).length
+          : this.grades.length
+      }))
+    },
+
+    activeCategory () {
+      const tab = this.categoryTabs[this.categoryTab]
+      return tab ? tab.value : null
+    },
+
+    hasActiveFilters () {
+      return !!((this.search && this.search.trim()) || this.statusFilter)
+    },
+
+    filteredGrades () {
+      const term = (this.search || '').trim().toLowerCase()
+
+      return this.grades.filter((grade) => {
+        if (this.activeCategory && grade.category !== this.activeCategory) { return false }
+
+        if (this.statusFilter === 'active' && !grade.is_active) { return false }
+        if (this.statusFilter === 'inactive' && grade.is_active) { return false }
+
+        if (term) {
+          const haystack = [
+            grade.name,
+            this.translationOf(grade, 'si'),
+            this.translationOf(grade, 'ta'),
+            this.translationOf(grade, 'en'),
+            this.categoryLabel(grade.category)
+          ].join(' ').toLowerCase()
+
+          if (!haystack.includes(term)) { return false }
+        }
+
+        return true
+      })
+    },
+
+    summaryCards () {
+      const total = this.grades.length
+      const active = this.grades.filter(grade => grade.is_active).length
+      const average = (field) => {
+        const values = this.grades.map(grade => Number(grade[field])).filter(value => value > 0)
+        return values.length
+          ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
+          : 0
+      }
+      const avgTime = average('mcq_duration_minutes')
+      const avgQuestions = average('mcq_question_count')
+
+      return [
+        { label: 'Total grades', value: total, icon: 'mdi-school-outline', tone: 'cyan' },
+        { label: 'Active grades', value: active, icon: 'mdi-check-circle-outline', tone: 'green' },
+        { label: 'Avg. MCQ time', value: avgTime ? avgTime + ' min' : '-', icon: 'mdi-clock-outline', tone: 'amber' },
+        { label: 'Avg. questions per quiz', value: avgQuestions || '-', icon: 'mdi-help-circle-outline', tone: 'purple' }
       ]
     }
   },
@@ -247,6 +540,12 @@ export default {
   },
 
   methods: {
+    notify (message, color = 'success') {
+      this.snackbar = { show: true, message, color }
+    },
+
+    /* ============================ BACKEND ============================ */
+
     async loadGrades () {
       try {
         this.loading = true
@@ -255,7 +554,7 @@ export default {
         this.grades = response.data.data
       } catch (error) {
         console.error('Failed to load grades:', error)
-        alert('Failed to load grades')
+        this.notify('Failed to load grades', 'error')
       } finally {
         this.loading = false
       }
@@ -324,22 +623,22 @@ export default {
       const translations = this.form.translations
 
       if (!translations.si.name.trim()) {
-        alert('Sinhala grade name is required')
+        this.notify('Sinhala grade name is required', 'error')
         return
       }
 
       if (!translations.ta.name.trim()) {
-        alert('Tamil grade name is required')
+        this.notify('Tamil grade name is required', 'error')
         return
       }
 
       if (!translations.en.name.trim()) {
-        alert('English grade name is required')
+        this.notify('English grade name is required', 'error')
         return
       }
 
       if (!this.form.category) {
-        alert('Category is required')
+        this.notify('Category is required', 'error')
         return
       }
 
@@ -348,7 +647,7 @@ export default {
         this.form.mcq_duration_minutes < 1 ||
         this.form.mcq_duration_minutes > 300
       ) {
-        alert('MCQ time must be between 1 and 300 minutes')
+        this.notify('MCQ time must be between 1 and 300 minutes', 'error')
         return
       }
 
@@ -357,7 +656,7 @@ export default {
         this.form.mcq_question_count < 1 ||
         this.form.mcq_question_count > 200
       ) {
-        alert('Question count must be between 1 and 200')
+        this.notify('Question count must be between 1 and 200', 'error')
         return
       }
 
@@ -390,14 +689,14 @@ export default {
             payload
           )
 
-          alert('Grade updated successfully')
+          this.notify('Grade updated successfully')
         } else {
           await this.$axios.post(
             '/admin/grades',
             payload
           )
 
-          alert('Grade created successfully')
+          this.notify('Grade created successfully')
         }
 
         this.createDialog = false
@@ -408,41 +707,97 @@ export default {
         if (error.response?.data?.errors) {
           const errors = error.response.data.errors
           const firstError = Object.values(errors)[0]
-          alert(firstError[0])
+          this.notify(firstError[0], 'error')
         } else if (error.response?.data?.message) {
-          alert(error.response.data.message)
+          this.notify(error.response.data.message, 'error')
         } else {
-          alert('Failed to save grade')
+          this.notify('Failed to save grade', 'error')
         }
       } finally {
         this.saving = false
       }
     },
 
-    async deleteGrade (grade) {
-      if (!window.confirm(`Are you sure you want to delete "${grade.name}"?`)) {
-        return
-      }
+    deleteGrade (grade) {
+      this.gradeToDelete = grade
+      this.deleteDialog = true
+    },
+
+    async confirmDelete () {
+      if (!this.gradeToDelete) { return }
+
+      this.deleting = true
 
       try {
-        await this.$axios.delete(`/admin/grades/${grade.id}`)
-        alert('Grade deleted successfully')
+        await this.$axios.delete(`/admin/grades/${this.gradeToDelete.id}`)
+        this.notify('Grade deleted successfully')
+
+        this.deleteDialog = false
+        this.gradeToDelete = null
         await this.loadGrades()
       } catch (error) {
         console.error('Failed to delete grade:', error)
 
         if (error.response?.data?.message) {
-          alert(error.response.data.message)
+          this.notify(error.response.data.message, 'error')
         } else {
-          alert('Failed to delete grade')
+          this.notify('Failed to delete grade', 'error')
         }
+      } finally {
+        this.deleting = false
       }
+    },
+
+    /* ============================ UI HELPERS ============================ */
+
+    clearFilters () {
+      this.search = ''
+      this.statusFilter = null
+    },
+
+    categoryLabel (value) {
+      const option = this.categoryOptions.find(item => item.value === value)
+      if (option) { return option.text }
+      if (!value) { return '-' }
+      return String(value).charAt(0).toUpperCase() + String(value).slice(1)
+    },
+
+    categoryTone (value) {
+      switch (value) {
+        case 'primary': return 'sky'
+        case 'ol': return 'violet'
+        case 'al': return 'amber'
+        case 'gov': return 'green'
+        default: return 'neutral'
+      }
+    },
+
+    translationOf (grade, lang) {
+      return (grade.translations && grade.translations[lang] && grade.translations[lang].name) || ''
+    },
+
+    // "සිංහල name · தமிழ் name" shown under the main name
+    translationLine (grade) {
+      return [this.translationOf(grade, 'si'), this.translationOf(grade, 'ta')]
+        .filter(Boolean)
+        .join('  ·  ')
     }
   }
 }
 </script>
 
 <style scoped>
+/* =========================================================
+   PAGE
+========================================================= */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
 .page-title {
   color: #F1F5F9;
   font-family: 'Sora', 'Poppins', sans-serif;
@@ -450,23 +805,7 @@ export default {
   font-size: 24px;
   margin: 0;
 }
-.page-subtitle {
-  color: #94A3B8;
-  font-size: 13.5px;
-  margin: 4px 0 0;
-}
-
-.panel-card {
-  background: rgba(17, 25, 45, 0.72) !important;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 14px;
-}
-.panel-title {
-  color: #F1F5F9;
-  font-family: 'Sora', 'Poppins', sans-serif;
-  font-weight: 600;
-  font-size: 15px;
-}
+.page-subtitle { color: #94A3B8; font-size: 13.5px; margin: 4px 0 0; }
 
 .create-btn {
   background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
@@ -476,106 +815,197 @@ export default {
   box-shadow: none !important;
 }
 
+/* =========================================================
+   SUMMARY
+========================================================= */
+.summary-row { margin-bottom: 8px; }
+.summary-card {
+  min-height: 84px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(17, 25, 45, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.summary-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.summary-icon.cyan { background: rgba(34, 211, 238, 0.1); color: #22D3EE; }
+.summary-icon.green { background: rgba(52, 211, 153, 0.1); color: #34D399; }
+.summary-icon.amber { background: rgba(245, 158, 11, 0.1); color: #F59E0B; }
+.summary-icon.purple { background: rgba(139, 92, 246, 0.1); color: #A78BFA; }
+.summary-label { color: #94A3B8; font-size: 11.5px; font-weight: 600; margin-bottom: 3px; }
+.summary-value { color: #F1F5F9; font-size: 22px; font-weight: 700; font-family: 'Sora', 'Poppins', sans-serif; }
+
+/* =========================================================
+   PANEL + TABS + FILTERS
+========================================================= */
+.panel-card {
+  background: rgba(17, 25, 45, 0.72) !important;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.category-tabs { border-bottom: 1px solid rgba(148, 163, 184, 0.12); padding: 0 12px; }
+.category-tabs ::v-deep .v-tab {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  font-size: 14px;
+  color: #94A3B8 !important;
+}
+.category-tabs ::v-deep .v-tab--active { color: #22D3EE !important; }
+.category-tabs ::v-deep .v-tabs-slider { background: #22D3EE; }
+.tab-count {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.14);
+  font-size: 12px;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+}
+.filter-search { flex: 1 1 240px; max-width: 320px; }
+.filter-select { flex: 0 1 160px; min-width: 130px; }
+.clear-btn { color: #22D3EE !important; text-transform: none; font-weight: 600; }
+.refresh-btn { color: #22D3EE !important; }
+.result-count { color: #94A3B8; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+
+/* =========================================================
+   FIELDS
+========================================================= */
 .dark-field ::v-deep .v-input__control .v-input__slot {
   background: rgba(255, 255, 255, 0.03) !important;
   border-radius: 8px;
 }
-.dark-field ::v-deep fieldset {
-  border-color: rgba(148, 163, 184, 0.25) !important;
-}
+.dark-field ::v-deep fieldset { border-color: rgba(148, 163, 184, 0.25) !important; }
 .dark-field ::v-deep input,
-.dark-field ::v-deep .v-select__selection
-{
-  color: #F1F5F9 !important;
-}
-.dark-field ::v-deep .v-label {
-  color: #94A3B8 !important;
-}
-.dark-field.v-input--is-focused ::v-deep fieldset {
-  border-color: #22D3EE !important;
-}
-.dark-field ::v-deep .v-icon {
-  color: #64748B !important;
-}
+.dark-field ::v-deep .v-select__selection { color: #F1F5F9 !important; }
+.dark-field ::v-deep .v-label,
+.dark-field ::v-deep .v-text-field__suffix { color: #94A3B8 !important; }
+.dark-field.v-input--is-focused ::v-deep fieldset { border-color: #22D3EE !important; }
+.dark-field ::v-deep .v-icon { color: #64748B !important; }
+.dark-field ::v-deep .v-messages { color: #64748B !important; }
+.dark-switch ::v-deep label { color: #CBD5E1 !important; }
 
-.dark-switch ::v-deep label {
-  color: #CBD5E1 !important;
-}
-
-.dark-table {
-  background: transparent !important;
-}
-.dark-table ::v-deep table {
-  background: transparent;
-}
+/* =========================================================
+   TABLE
+========================================================= */
+.dark-table { background: transparent !important; }
+.dark-table ::v-deep table { background: transparent; }
 .dark-table ::v-deep th {
   background: rgba(148, 163, 184, 0.05) !important;
   color: #94A3B8 !important;
-  font-size: 11.5px !important;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
+  font-size: 12px !important;
+  font-weight: 600 !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
+  white-space: nowrap;
 }
 .dark-table ::v-deep td {
   color: #E2E8F0 !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.08) !important;
   font-size: 13.5px;
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
 }
-.dark-table ::v-deep tbody tr:hover {
-  background: rgba(255, 255, 255, 0.03) !important;
-}
+.dark-table ::v-deep td:first-child { color: #64748B !important; font-weight: 600; }
+.dark-table ::v-deep tbody tr:hover { background: rgba(34, 211, 238, 0.04) !important; }
 .dark-table ::v-deep .v-data-footer {
   color: #94A3B8 !important;
   border-top: 1px solid rgba(148, 163, 184, 0.12) !important;
 }
+.dark-table ::v-deep .v-data-footer__select .v-select__selection,
+.dark-table ::v-deep .v-data-footer__icons-before .v-icon,
+.dark-table ::v-deep .v-data-footer__icons-after .v-icon { color: #94A3B8 !important; }
 
-.empty-text {
-  color: #64748B;
+.grade-name { color: #F1F5F9; font-size: 14.5px; font-weight: 700; }
+.grade-translations { color: #64748B; font-size: 12px; margin-top: 2px; }
+
+.category-pill {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
 }
+.category-pill--sky { background: rgba(56, 189, 248, 0.14); color: #38BDF8; }
+.category-pill--violet { background: rgba(139, 92, 246, 0.16); color: #A78BFA; }
+.category-pill--amber { background: rgba(245, 158, 11, 0.16); color: #F59E0B; }
+.category-pill--green { background: rgba(52, 211, 153, 0.16); color: #34D399; }
+.category-pill--neutral { background: rgba(148, 163, 184, 0.14); color: #CBD5E1; }
 
-.chip-green { background: rgba(52, 211, 153, 0.16) !important; color: #34D399 !important; }
-.chip-red { background: rgba(248, 113, 113, 0.16) !important; color: #F87171 !important; }
+.metric { display: inline-flex; align-items: center; gap: 6px; color: #94A3B8; white-space: nowrap; }
+.metric strong { color: #F1F5F9; font-size: 14px; }
 
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.status-pill--active { background: rgba(52, 211, 153, 0.14); color: #34D399; }
+.status-pill--inactive { background: rgba(148, 163, 184, 0.14); color: #94A3B8; }
+
+.row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
 .subjects-btn {
   background: rgba(34, 211, 238, 0.12) !important;
   color: #22D3EE !important;
   text-transform: none;
+  font-weight: 600;
   box-shadow: none !important;
+  margin-right: 6px;
 }
-.edit-btn {
-  background: rgba(245, 158, 11, 0.12) !important;
-  color: #F59E0B !important;
-  text-transform: none;
-  box-shadow: none !important;
-}
-.delete-btn {
-  background: rgba(248, 113, 113, 0.12) !important;
-  color: #F87171 !important;
-  text-transform: none;
-  box-shadow: none !important;
-}
+.act-edit { color: #F59E0B !important; }
+.act-delete { color: #F87171 !important; }
+.empty-text { color: #64748B; }
 
-.dialog-card {
-  background: #0F1729 !important;
-  border: 1px solid rgba(148, 163, 184, 0.16);
-}
-.dialog-title {
-  color: #F1F5F9;
-  font-family: 'Sora', 'Poppins', sans-serif;
-  font-weight: 700;
-}
-.dialog-actions {
-  border-top: 1px solid rgba(148, 163, 184, 0.1);
-  padding-top: 12px;
-}
-.cancel-btn {
-  color: #94A3B8 !important;
-  text-transform: none;
-}
+/* =========================================================
+   DIALOGS
+========================================================= */
+.dialog-card { background: #0F1729 !important; border: 1px solid rgba(148, 163, 184, 0.16); }
+.dialog-title { color: #F1F5F9; font-family: 'Sora', 'Poppins', sans-serif; font-weight: 700; }
+.dialog-title--danger { color: #F87171; }
+.dialog-body { color: #CBD5E1; padding-top: 8px !important; }
+.delete-name { color: #F1F5F9; }
+
+.form-section-title { color: #E2E8F0; font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+.form-section-hint { color: #64748B; font-size: 12.5px; margin-bottom: 12px; }
+
+.dialog-actions { border-top: 1px solid rgba(148, 163, 184, 0.1); padding-top: 12px; }
+.cancel-btn { color: #94A3B8 !important; text-transform: none; }
 .save-btn {
   background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
   color: #0B1120 !important;
   font-weight: 700;
   text-transform: none;
+}
+.delete-confirm-btn { background: #F87171 !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+@media (max-width: 960px) {
+  .filter-search { max-width: none; flex-basis: 100%; }
+  .result-count { display: none; }
 }
 </style>
