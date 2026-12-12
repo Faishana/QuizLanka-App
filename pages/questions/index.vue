@@ -1,27 +1,40 @@
 <template>
   <div class="questions-page">
-    <!-- =====================================================
-         HEADER
-    ====================================================== -->
-    <div class="page-header">
+    <!-- ============ PAGE HEADER ============ -->
+    <div class="page-head mb-5">
       <div>
         <h1 class="page-title">
-          Questions
+          Question bank
         </h1>
         <p class="page-subtitle">
           Review submitted questions, fix them, and approve what students will see.
         </p>
       </div>
+
+      <div class="head-actions">
+        <v-btn outlined class="ghost-btn" @click="$router.push('/questions/past-paper-quizes')">
+          <v-icon left size="18">
+            mdi-file-document-multiple-outline
+          </v-icon>
+          Past papers
+        </v-btn>
+
+        <v-btn class="create-btn" @click="$router.push('/questions/past-paper')">
+          <v-icon left size="18">
+            mdi-plus
+          </v-icon>
+          Add past paper
+        </v-btn>
+      </div>
     </div>
 
     <v-card class="panel-card" flat>
-      <!-- =====================================================
-           STATUS TABS
-      ====================================================== -->
+      <!-- ============ STATUS TABS ============ -->
       <v-tabs
         v-model="statusTab"
         background-color="transparent"
         class="status-tabs"
+        show-arrows
         @change="onTabChange"
       >
         <v-tab v-for="t in statusTabs" :key="t.label">
@@ -37,17 +50,14 @@
         {{ tabHint.text }}
       </div>
 
-      <!-- =====================================================
-           FILTERS
-      ====================================================== -->
+      <!-- ============ FILTERS ============ -->
       <div class="filter-panel">
-        <!-- Row 1: search + question attributes -->
         <div class="filter-row">
           <v-text-field
             v-model="search"
             class="dark-field filter-search"
             prepend-inner-icon="mdi-magnify"
-            label="Search question text"
+            placeholder="Search question text"
             dense
             outlined
             clearable
@@ -61,7 +71,7 @@
             :items="mediumOptions"
             item-text="text"
             item-value="value"
-            label="Medium"
+            placeholder="Any medium"
             dense
             outlined
             clearable
@@ -75,7 +85,7 @@
             :items="difficultyOptions"
             item-text="text"
             item-value="value"
-            label="Difficulty"
+            placeholder="Any difficulty"
             dense
             outlined
             clearable
@@ -94,6 +104,7 @@
               <v-btn
                 icon
                 class="refresh-btn"
+                aria-label="Refresh"
                 :loading="loading"
                 v-on="on"
                 @click="loadQuestions"
@@ -105,7 +116,7 @@
           </v-tooltip>
         </div>
 
-        <!-- Row 2: browse by curriculum (each step unlocks the next) -->
+        <!-- Browse by curriculum (each step unlocks the next) -->
         <div class="filter-row filter-row--cascade">
           <span class="cascade-label">
             <v-icon size="16" color="#64748B" class="mr-1">mdi-sitemap-outline</v-icon>
@@ -119,7 +130,7 @@
             :items="filteredGrades"
             item-text="name"
             item-value="id"
-            label="Grade"
+            placeholder="Grade"
             dense
             outlined
             clearable
@@ -139,7 +150,7 @@
               :items="governmentExams"
               item-text="name"
               item-value="id"
-              label="Government Exam"
+              placeholder="Government exam"
               dense
               outlined
               clearable
@@ -158,7 +169,7 @@
               :items="governmentExamSubjects"
               item-text="name"
               item-value="id"
-              label="Exam Subject"
+              placeholder="Exam subject"
               dense
               outlined
               clearable
@@ -177,7 +188,7 @@
               :items="subjects"
               item-text="name"
               item-value="id"
-              label="Subject"
+              placeholder="Subject"
               dense
               outlined
               clearable
@@ -197,7 +208,7 @@
               :items="terms"
               item-text="name"
               item-value="id"
-              label="Term"
+              placeholder="Term"
               dense
               outlined
               clearable
@@ -217,7 +228,7 @@
               :items="lessons"
               item-text="title"
               item-value="id"
-              label="Lesson"
+              placeholder="Lesson"
               dense
               outlined
               clearable
@@ -229,7 +240,7 @@
           </template>
         </div>
 
-        <!-- Row 3: what is currently applied -->
+        <!-- What is currently applied -->
         <div v-if="activeFilterChips.length" class="chips-row">
           <span class="chips-label">Filtered by</span>
 
@@ -245,33 +256,26 @@
             {{ chip.text }}
           </v-chip>
 
-          <v-btn
-            text
-            small
-            class="clear-btn"
-            @click="clearFilters"
-          >
+          <v-btn text small class="clear-btn" @click="clearFilters">
             Clear all
           </v-btn>
         </div>
       </div>
 
-      <!-- =====================================================
-           TABLE
-      ====================================================== -->
+      <!-- ============ TABLE ============ -->
       <v-data-table
         :headers="headers"
         :items="questions"
         :loading="loading"
-        loading-text="Loading questions..."
+        loading-text="Loading questions…"
         :server-items-length="totalQuestions"
         :options.sync="tableOptions"
-        :footer-props="{ 'items-per-page-options': [10, 20, 50, 100] }"
+        :footer-props="{ 'items-per-page-options': [10, 20, 50, 100], 'items-per-page-text': 'Questions per page' }"
         :item-class="rowClass"
         class="dark-table"
         @click:row="openDetail"
       >
-        <!-- Image thumbnail (own column so the question text always lines up) -->
+        <!-- Image thumbnail -->
         <template #item.image="{ item }">
           <button
             v-if="item.question_image_url"
@@ -322,9 +326,9 @@
         </template>
 
         <template #item.review_status="{ item }">
-          <v-chip small :class="getReviewStatusClass(item.review_status)">
+          <span class="status-pill" :class="getReviewStatusClass(item.review_status)">
             {{ getReviewStatusLabel(item.review_status) }}
-          </v-chip>
+          </span>
         </template>
 
         <template #item.actions="{ item }">
@@ -336,6 +340,7 @@
                   icon
                   small
                   class="act-approve"
+                  aria-label="Approve question"
                   :loading="approvingId === item.id"
                   :disabled="approvingId === item.id"
                   v-on="on"
@@ -351,9 +356,16 @@
 
             <v-tooltip bottom>
               <template #activator="{ on }">
-                <v-btn icon small class="act-edit" v-on="on" @click.stop="editQuestion(item)">
+                <v-btn
+                  icon
+                  small
+                  class="act-edit"
+                  aria-label="Edit question"
+                  v-on="on"
+                  @click.stop="editQuestion(item)"
+                >
                   <v-icon small>
-                    mdi-pencil
+                    mdi-pencil-outline
                   </v-icon>
                 </v-btn>
               </template>
@@ -362,7 +374,14 @@
 
             <v-menu left offset-y>
               <template #activator="{ on }">
-                <v-btn icon small class="act-more" v-on="on" @click.stop>
+                <v-btn
+                  icon
+                  small
+                  class="act-more"
+                  aria-label="More actions"
+                  v-on="on"
+                  @click.stop
+                >
                   <v-icon small>
                     mdi-dots-vertical
                   </v-icon>
@@ -386,7 +405,7 @@
                 >
                   <v-list-item-icon class="mr-3">
                     <v-icon small color="#22D3EE">
-                      mdi-send
+                      mdi-send-outline
                     </v-icon>
                   </v-list-item-icon>
                   <v-list-item-title>Send for review</v-list-item-title>
@@ -394,7 +413,7 @@
                 <v-list-item @click="deleteQuestion(item)">
                   <v-list-item-icon class="mr-3">
                     <v-icon small color="#F87171">
-                      mdi-delete
+                      mdi-trash-can-outline
                     </v-icon>
                   </v-list-item-icon>
                   <v-list-item-title>Delete</v-list-item-title>
@@ -405,12 +424,15 @@
         </template>
 
         <template #no-data>
-          <div class="text-center pa-10 empty-text">
-            <v-icon size="36" color="#475569">
+          <div class="empty-state">
+            <v-icon size="44" color="#475569">
               mdi-text-box-search-outline
             </v-icon>
-            <div class="mt-2">
-              {{ hasActiveFilters ? 'No questions match these filters.' : 'No questions in this stage yet.' }}
+            <div class="empty-title">
+              {{ hasActiveFilters ? 'No questions match these filters' : 'No questions in this stage yet' }}
+            </div>
+            <div class="empty-text">
+              {{ hasActiveFilters ? 'Try removing a filter or searching for something else.' : 'Questions will appear here as they are generated or entered.' }}
             </div>
             <v-btn
               v-if="hasActiveFilters"
@@ -426,15 +448,13 @@
       </v-data-table>
     </v-card>
 
-    <!-- =====================================================
-         DETAIL DRAWER
-    ====================================================== -->
+    <!-- ============ DETAIL DRAWER ============ -->
     <v-navigation-drawer
       v-model="detailDrawer"
       right
       fixed
       temporary
-      width="500"
+      width="520"
       class="detail-drawer"
     >
       <div v-if="detailLoading" class="pa-10 text-center">
@@ -444,9 +464,9 @@
       <div v-else-if="detail" class="drawer-inner">
         <div class="drawer-head">
           <div class="drawer-head-left">
-            <v-chip small :class="getReviewStatusClass(detail.review_status)">
+            <span class="status-pill" :class="getReviewStatusClass(detail.review_status)">
               {{ getReviewStatusLabel(detail.review_status) }}
-            </v-chip>
+            </span>
             <span class="drawer-id">#{{ detail.id }}</span>
           </div>
 
@@ -461,6 +481,7 @@
                   icon
                   small
                   class="act-more"
+                  aria-label="Previous question"
                   :disabled="detailIndex <= 0"
                   v-on="on"
                   @click="goToAdjacent(-1)"
@@ -477,6 +498,7 @@
                   icon
                   small
                   class="act-more"
+                  aria-label="Next question"
                   :disabled="detailIndex === -1 || detailIndex >= questions.length - 1"
                   v-on="on"
                   @click="goToAdjacent(1)"
@@ -487,7 +509,7 @@
               Next question
             </v-tooltip>
 
-            <v-btn icon small class="act-more" @click="detailDrawer = false">
+            <v-btn icon small class="act-more" aria-label="Close" @click="detailDrawer = false">
               <v-icon>mdi-close</v-icon>
             </v-btn>
           </div>
@@ -571,6 +593,7 @@
         <div class="drawer-footer">
           <v-btn
             v-if="detail.review_status !== 'approved'"
+            depressed
             class="approve-confirm-btn"
             :loading="approvingId === detail.id"
             :disabled="approvingId === detail.id"
@@ -583,11 +606,12 @@
           </v-btn>
           <v-btn
             v-if="detail.review_status === 'rejected' || !detail.review_status"
+            depressed
             class="submit-confirm-btn"
             @click="openSubmitForReviewDialog(detail)"
           >
             <v-icon small left>
-              mdi-send
+              mdi-send-outline
             </v-icon>
             Send for review
           </v-btn>
@@ -602,16 +626,28 @@
           <v-spacer />
           <v-tooltip top>
             <template #activator="{ on }">
-              <v-btn icon class="act-edit" v-on="on" @click="editQuestion(detail)">
-                <v-icon>mdi-pencil</v-icon>
+              <v-btn
+                icon
+                class="act-edit"
+                aria-label="Edit question"
+                v-on="on"
+                @click="editQuestion(detail)"
+              >
+                <v-icon>mdi-pencil-outline</v-icon>
               </v-btn>
             </template>
             Edit
           </v-tooltip>
           <v-tooltip top>
             <template #activator="{ on }">
-              <v-btn icon class="act-delete" v-on="on" @click="deleteQuestion(detail)">
-                <v-icon>mdi-delete</v-icon>
+              <v-btn
+                icon
+                class="act-delete"
+                aria-label="Delete question"
+                v-on="on"
+                @click="deleteQuestion(detail)"
+              >
+                <v-icon>mdi-trash-can-outline</v-icon>
               </v-btn>
             </template>
             Delete
@@ -620,14 +656,13 @@
       </div>
     </v-navigation-drawer>
 
-    <!-- =====================================================
-         IMAGE PREVIEW
-    ====================================================== -->
+    <!-- ============ IMAGE PREVIEW ============ -->
     <v-dialog v-model="imagePreview.show" max-width="900">
       <v-card class="dialog-card image-dialog">
         <v-btn
           icon
           class="image-dialog-close"
+          aria-label="Close preview"
           @click="imagePreview.show = false"
         >
           <v-icon>mdi-close</v-icon>
@@ -641,36 +676,75 @@
       </v-card>
     </v-dialog>
 
-    <!-- =====================================================
-         EDIT DIALOG
-    ====================================================== -->
-    <v-dialog v-model="editDialog" max-width="820" scrollable>
+    <!-- ============ EDIT DIALOG ============ -->
+    <v-dialog v-model="editDialog" max-width="820" persistent scrollable>
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
-          Edit question
+          <div>
+            Edit question
+            <div class="dialog-sub">
+              Saving sends this question back for review.
+            </div>
+          </div>
+          <v-spacer />
+          <v-btn icon small aria-label="Close" :disabled="saving" @click="closeEditDialog">
+            <v-icon>mdi-close</v-icon>
+          </v-btn>
         </v-card-title>
 
-        <v-card-text class="edit-body">
+        <v-card-text class="dialog-body edit-body">
           <!-- Question -->
-          <div class="edit-label">
-            Question
-          </div>
-          <v-textarea
-            v-model="editForm.question_text"
-            outlined
-            rows="3"
-            auto-grow
-            hide-details
-            class="dark-field"
-          />
+          <section class="form-section">
+            <h3 class="section-title">
+              Question
+            </h3>
+
+            <v-textarea
+              v-model="editForm.question_text"
+              label="Question text"
+              outlined
+              dense
+              rows="3"
+              auto-grow
+              class="dark-field mt-3"
+            />
+
+            <v-row dense>
+              <v-col cols="12" md="6">
+                <v-select
+                  v-model="editForm.medium"
+                  :items="mediumOptions"
+                  item-text="text"
+                  item-value="value"
+                  label="Medium"
+                  outlined
+                  dense
+                  class="dark-field"
+                />
+              </v-col>
+
+              <v-col cols="12" md="6">
+                <v-select
+                  v-model="editForm.difficulty"
+                  :items="difficultyOptions"
+                  item-text="text"
+                  item-value="value"
+                  label="Difficulty"
+                  outlined
+                  dense
+                  class="dark-field"
+                />
+              </v-col>
+            </v-row>
+          </section>
 
           <!-- Term & Lesson - Manual Quiz Questions Only -->
-          <template v-if="editForm.manual_quiz_id">
-            <div class="edit-label mt-5">
+          <section v-if="editForm.manual_quiz_id" class="form-section">
+            <h3 class="section-title">
               Where it belongs
-            </div>
-            <v-row>
-              <!-- Term -->
+            </h3>
+
+            <v-row dense class="mt-2">
               <v-col cols="12" md="6">
                 <v-select
                   v-model="editForm.term_id"
@@ -678,17 +752,15 @@
                   item-text="name"
                   item-value="id"
                   label="Term"
-                  placeholder="Select Term"
+                  placeholder="Select term"
                   outlined
                   dense
                   clearable
-                  hide-details
                   class="dark-field"
                   @change="onEditTermChange"
                 />
               </v-col>
 
-              <!-- Lesson -->
               <v-col cols="12" md="6">
                 <v-select
                   v-model="editForm.lesson_id"
@@ -696,238 +768,237 @@
                   item-text="title"
                   item-value="id"
                   label="Lesson"
-                  placeholder="Select Lesson"
+                  :placeholder="editForm.term_id ? 'Select lesson' : 'Choose a term first'"
                   :disabled="!editForm.term_id"
                   outlined
                   dense
                   clearable
-                  hide-details
                   class="dark-field"
                 />
               </v-col>
             </v-row>
-          </template>
+          </section>
 
           <!-- Image -->
-          <div class="edit-label mt-5">
-            Question image <span class="optional">Optional</span>
-          </div>
+          <section class="form-section">
+            <h3 class="section-title">
+              Question image <span class="optional">Optional</span>
+            </h3>
 
-          <div class="edit-image-box">
-            <div
-              v-if="editForm.preview_image || editForm.existing_image"
-              class="edit-image-preview"
-            >
-              <div class="edit-image-caption">
-                {{ editForm.preview_image ? 'New image preview' : 'Current image' }}
+            <div class="edit-image-box mt-3">
+              <div
+                v-if="editForm.preview_image || editForm.existing_image"
+                class="edit-image-preview"
+              >
+                <div class="edit-image-caption">
+                  {{ editForm.preview_image ? 'New image preview' : 'Current image' }}
+                </div>
+                <v-img
+                  :src="editForm.preview_image || editForm.existing_image"
+                  max-width="300"
+                  max-height="220"
+                  contain
+                  class="rounded-lg"
+                  @error="handleQuestionImageError"
+                />
               </div>
-              <v-img
-                :src="editForm.preview_image || editForm.existing_image"
-                max-width="300"
-                max-height="220"
-                contain
-                class="rounded-lg"
-                @error="handleQuestionImageError"
+
+              <v-file-input
+                v-model="editForm.image_file"
+                label="Upload a new image"
+                accept="image/jpeg,image/png,image/jpg,image/webp"
+                prepend-icon=""
+                prepend-inner-icon="mdi-image-outline"
+                outlined
+                dense
+                show-size
+                clearable
+                hide-details
+                class="dark-field"
+                @change="onEditImageSelected"
               />
+
+              <p class="hint-text mt-2 mb-0">
+                Choose an image to add or replace the current one. Leave empty to keep it.
+              </p>
             </div>
-
-            <v-file-input
-              v-model="editForm.image_file"
-              label="Upload a new image"
-              accept="image/jpeg,image/png,image/jpg,image/webp"
-              prepend-icon="mdi-image"
-              outlined
-              dense
-              show-size
-              clearable
-              hide-details
-              class="dark-field"
-              @change="onEditImageSelected"
-            />
-
-            <p class="hint-text mt-2 mb-0">
-              Choose an image to add or replace the current one. Leave empty to keep the current image.
-            </p>
-          </div>
-
-          <!-- Medium / Difficulty / Correct answer -->
-          <div class="edit-label mt-5">
-            Details
-          </div>
-          <v-row>
-            <v-col cols="12" md="4">
-              <v-select
-                v-model="editForm.medium"
-                :items="mediumOptions"
-                item-text="text"
-                item-value="value"
-                label="Medium"
-                outlined
-                dense
-                hide-details
-                class="dark-field"
-              />
-            </v-col>
-
-            <v-col cols="12" md="4">
-              <v-select
-                v-model="editForm.difficulty"
-                :items="difficultyOptions"
-                item-text="text"
-                item-value="value"
-                label="Difficulty"
-                outlined
-                dense
-                hide-details
-                class="dark-field"
-              />
-            </v-col>
-
-            <v-col cols="12" md="4">
-              <v-select
-                v-model="editForm.correct_answer"
-                :items="['A', 'B', 'C', 'D']"
-                label="Correct answer"
-                outlined
-                dense
-                hide-details
-                class="dark-field"
-              />
-            </v-col>
-          </v-row>
+          </section>
 
           <!-- Options -->
-          <div class="edit-label mt-5">
-            Options <span class="optional">The highlighted one is the correct answer</span>
-          </div>
-          <div
-            v-for="(option, index) in editForm.options"
-            :key="option.id || index"
-            class="edit-option"
-            :class="{ 'edit-option--correct': option.option_key === editForm.correct_answer }"
-          >
-            <span
-              class="option-key"
-              :class="{ 'option-key--correct': option.option_key === editForm.correct_answer }"
-            >{{ option.option_key }}</span>
-            <v-text-field
-              v-model="option.option_text"
-              outlined
-              dense
-              hide-details
-              :label="`Option ${option.option_key}`"
-              class="dark-field"
-            />
-          </div>
+          <section class="form-section">
+            <h3 class="section-title">
+              Answer options
+            </h3>
+            <p class="section-hint">
+              Click a letter to mark it as the correct answer.
+            </p>
+
+            <div
+              v-for="(option, index) in editForm.options"
+              :key="option.id || index"
+              class="edit-option"
+              :class="{ 'edit-option--correct': option.option_key === editForm.correct_answer }"
+            >
+              <button
+                type="button"
+                class="option-key option-key--button"
+                :class="{ 'option-key--correct': option.option_key === editForm.correct_answer }"
+                :aria-pressed="option.option_key === editForm.correct_answer"
+                :aria-label="`Mark option ${option.option_key} as correct`"
+                @click="editForm.correct_answer = option.option_key"
+              >
+                {{ option.option_key }}
+              </button>
+
+              <v-text-field
+                v-model="option.option_text"
+                outlined
+                dense
+                hide-details
+                :label="`Option ${option.option_key}`"
+                class="dark-field"
+              />
+
+              <span v-if="option.option_key === editForm.correct_answer" class="correct-tag">
+                Correct
+              </span>
+            </div>
+          </section>
 
           <!-- Explanation -->
-          <div class="edit-label mt-5">
-            Explanation <span class="optional">Optional</span>
-          </div>
-          <v-textarea
-            v-model="editForm.explanation"
-            outlined
-            rows="3"
-            auto-grow
-            hide-details
-            class="dark-field"
-          />
-          <p class="hint-text">
-            Saving sends this question back for review.
-          </p>
+          <section class="form-section">
+            <h3 class="section-title">
+              Explanation <span class="optional">Optional</span>
+            </h3>
+
+            <v-textarea
+              v-model="editForm.explanation"
+              label="Why is this the right answer?"
+              outlined
+              dense
+              rows="3"
+              auto-grow
+              class="dark-field mt-3"
+            />
+          </section>
         </v-card-text>
 
         <v-card-actions class="dialog-actions">
           <v-spacer />
-          <v-btn text class="cancel-btn" @click="closeEditDialog">
+          <v-btn text class="cancel-btn" :disabled="saving" @click="closeEditDialog">
             Cancel
           </v-btn>
-          <v-btn class="save-btn" :loading="saving" @click="updateQuestion">
+          <v-btn class="save-btn" :loading="saving" :disabled="saving" @click="updateQuestion">
             Save changes
           </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <!-- =====================================================
-         DELETE
-    ====================================================== -->
-    <v-dialog v-model="deleteDialog" max-width="480">
+    <!-- ============ DELETE ============ -->
+    <v-dialog v-model="deleteDialog" max-width="480" persistent>
       <v-card class="dialog-card">
-        <v-card-title class="dialog-title dialog-title--danger">
-          Delete question
+        <v-card-title class="dialog-title">
+          Delete this question?
         </v-card-title>
         <v-card-text class="dialog-body">
-          <strong class="delete-preview">"{{ truncateText(questionToDelete && questionToDelete.question_text, 100) }}"</strong>
-          <br><br>
-          This will permanently remove the question. This can't be undone.
+          <div class="quote">
+            “{{ truncateText(questionToDelete && questionToDelete.question_text, 100) }}”
+          </div>
+          <p class="mt-4 mb-0">
+            It will be permanently removed. This can’t be undone.
+          </p>
         </v-card-text>
         <v-card-actions class="dialog-actions">
           <v-spacer />
-          <v-btn text class="cancel-btn" @click="deleteDialog = false">
-            Cancel
+          <v-btn text class="cancel-btn" :disabled="deleting" @click="deleteDialog = false">
+            Keep question
           </v-btn>
-          <v-btn class="delete-confirm-btn" :loading="deleting" @click="confirmDelete">
-            Delete
+          <v-btn class="danger-btn" :loading="deleting" :disabled="deleting" @click="confirmDelete">
+            Delete question
           </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <!-- =====================================================
-         REJECT
-    ====================================================== -->
-    <v-dialog v-model="rejectDialog" max-width="560">
+    <!-- ============ REJECT ============ -->
+    <v-dialog v-model="rejectDialog" max-width="560" persistent>
       <v-card class="dialog-card">
-        <v-card-title class="dialog-title dialog-title--danger">
-          Reject question
+        <v-card-title class="dialog-title">
+          Reject this question
         </v-card-title>
         <v-card-text class="dialog-body">
-          <strong class="delete-preview">"{{ truncateText(rejectTarget && rejectTarget.question_text, 140) }}"</strong>
+          <div class="quote">
+            “{{ truncateText(rejectTarget && rejectTarget.question_text, 140) }}”
+          </div>
           <v-textarea
             v-model="rejectReason"
             label="Why is it being rejected?"
+            placeholder="Tell the author what needs fixing"
             outlined
+            dense
             rows="3"
+            autofocus
             class="dark-field mt-4"
           />
         </v-card-text>
         <v-card-actions class="dialog-actions">
           <v-spacer />
-          <v-btn text class="cancel-btn" @click="closeRejectDialog">
+          <v-btn text class="cancel-btn" :disabled="processingReview" @click="closeRejectDialog">
             Cancel
           </v-btn>
-          <v-btn class="reject-confirm-btn" :loading="processingReview" @click="confirmReject">
-            Reject
+          <v-btn
+            class="reject-confirm-btn"
+            :loading="processingReview"
+            :disabled="processingReview"
+            @click="confirmReject"
+          >
+            Reject question
           </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <!-- =====================================================
-         SEND FOR REVIEW
-    ====================================================== -->
-    <v-dialog v-model="submitForReviewDialog" max-width="520">
+    <!-- ============ SEND FOR REVIEW ============ -->
+    <v-dialog v-model="submitForReviewDialog" max-width="520" persistent>
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
           Send for review
         </v-card-title>
         <v-card-text class="dialog-body">
-          <strong class="delete-preview">"{{ truncateText(submitTarget && submitTarget.question_text, 140) }}"</strong>
-          <br><br>
-          This question will go back to the pending review list.
+          <div class="quote">
+            “{{ truncateText(submitTarget && submitTarget.question_text, 140) }}”
+          </div>
+          <p class="mt-4 mb-0">
+            This question will go back to the pending review list.
+          </p>
         </v-card-text>
         <v-card-actions class="dialog-actions">
           <v-spacer />
-          <v-btn text class="cancel-btn" @click="submitForReviewDialog = false">
+          <v-btn text class="cancel-btn" :disabled="processingReview" @click="submitForReviewDialog = false">
             Cancel
           </v-btn>
-          <v-btn class="submit-confirm-btn" :loading="processingReview" @click="confirmSubmitForReview">
+          <v-btn
+            class="submit-confirm-btn"
+            :loading="processingReview"
+            :disabled="processingReview"
+            @click="confirmSubmitForReview"
+          >
             Send for review
           </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <!-- Fallback notifications when $toast is not installed -->
+    <v-snackbar v-model="snackbar" :color="snackbarColor" timeout="3500" top right>
+      {{ snackbarMessage }}
+      <template #action="{ attrs }">
+        <v-btn text v-bind="attrs" @click="snackbar = false">
+          Close
+        </v-btn>
+      </template>
+    </v-snackbar>
   </div>
 </template>
 
@@ -943,6 +1014,10 @@ export default {
       processingReview: false,
       approvingId: null,
       requestId: 0,
+
+      snackbar: false,
+      snackbarMessage: '',
+      snackbarColor: 'success',
 
       questions: [],
       search: '',
@@ -1185,12 +1260,18 @@ export default {
   },
 
   methods: {
+    /**
+     * Uses $toast when it is installed, otherwise a snackbar.
+     */
     notify (type, message) {
-      if (this.$toast) {
+      if (this.$toast && typeof this.$toast[type] === 'function') {
         this.$toast[type](message)
-      } else {
-        alert(message)
+        return
       }
+
+      this.snackbarMessage = message
+      this.snackbarColor = type === 'error' ? 'error' : 'success'
+      this.snackbar = true
     },
 
     /* ======================= LOOKUP DATA ======================= */
@@ -2197,10 +2278,10 @@ export default {
 
     getReviewStatusClass (status) {
       switch (status) {
-        case 'approved': return 'chip-green'
-        case 'rejected': return 'chip-red'
-        case 'pending_review': return 'chip-amber'
-        default: return 'chip-neutral'
+        case 'approved': return 'st-green'
+        case 'rejected': return 'st-red'
+        case 'pending_review': return 'st-amber'
+        default: return 'st-neutral'
       }
     }
   }
@@ -2208,18 +2289,23 @@ export default {
 </script>
 
 <style scoped>
-/* =========================================================
-   PAGE
-========================================================= */
-.page-header { margin-bottom: 20px; }
+/* ---------- Header ---------- */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
 .page-title {
   color: #F1F5F9;
   font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 700;
-  font-size: 24px;
+  font-size: 26px;
   margin: 0;
 }
-.page-subtitle { color: #94A3B8; font-size: 13.5px; margin: 4px 0 0; }
+.page-subtitle { color: #94A3B8; font-size: 14px; line-height: 1.5; max-width: 600px; margin: 6px 0 0; }
+.head-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
 .panel-card {
   background: rgba(17, 25, 45, 0.72) !important;
@@ -2228,13 +2314,52 @@ export default {
   overflow: hidden;
 }
 
-/* =========================================================
-   TABS + HINT
-========================================================= */
-.status-tabs {
-  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
-  padding: 0 12px;
+/* ---------- Buttons ---------- */
+.create-btn {
+  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: none !important;
 }
+.ghost-btn {
+  color: #CBD5E1 !important;
+  border-color: rgba(148, 163, 184, 0.3) !important;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 600;
+}
+.save-btn {
+  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.cancel-btn { color: #94A3B8 !important; text-transform: none; letter-spacing: 0; }
+.danger-btn { background: #EF4444 !important; color: #fff !important; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.approve-confirm-btn { background: #34D399 !important; color: #0B1120 !important; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.reject-confirm-btn { background: #F87171 !important; color: #0B1120 !important; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.submit-confirm-btn { background: #22D3EE !important; color: #0B1120 !important; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.reject-outline-btn {
+  color: #F87171 !important;
+  border-color: rgba(248, 113, 113, 0.5) !important;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 600;
+}
+.clear-btn { color: #22D3EE !important; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.refresh-btn { color: #22D3EE !important; }
+.act-approve { color: #34D399 !important; }
+.act-edit { color: #FBBF24 !important; }
+.act-delete { color: #F87171 !important; }
+.act-more { color: #94A3B8 !important; }
+.v-btn.v-btn--icon:hover { background: rgba(255, 255, 255, 0.06); }
+.v-btn:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
+
+/* ---------- Tabs + hint ---------- */
+.status-tabs { border-bottom: 1px solid rgba(148, 163, 184, 0.12); padding: 0 12px; }
 .status-tabs ::v-deep .v-tab {
   text-transform: none;
   letter-spacing: 0;
@@ -2253,24 +2378,15 @@ export default {
   border-bottom: 1px solid rgba(148, 163, 184, 0.1);
   border-left: 3px solid transparent;
 }
+.tab-hint .v-icon { color: inherit !important; }
 .tab-hint--neutral { background: rgba(148, 163, 184, 0.05); color: #94A3B8; border-left-color: #64748B; }
 .tab-hint--amber { background: rgba(245, 158, 11, 0.07); color: #FBBF24; border-left-color: #F59E0B; }
 .tab-hint--green { background: rgba(52, 211, 153, 0.07); color: #34D399; border-left-color: #34D399; }
 .tab-hint--red { background: rgba(248, 113, 113, 0.07); color: #F87171; border-left-color: #F87171; }
 
-/* =========================================================
-   FILTERS
-========================================================= */
-.filter-panel {
-  padding: 14px 16px 12px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-}
-.filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
+/* ---------- Filters ---------- */
+.filter-panel { padding: 14px 16px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.1); }
+.filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .filter-row--cascade {
   margin-top: 12px;
   padding: 10px 12px;
@@ -2288,32 +2404,18 @@ export default {
   text-transform: uppercase;
   margin-right: 4px;
 }
-
 .filter-search { flex: 1 1 240px; max-width: 320px; }
-.filter-select { flex: 0 1 150px; min-width: 130px; }
-.filter-select--wide { flex-basis: 200px; min-width: 170px; }
-.clear-btn { color: #22D3EE !important; text-transform: none; font-weight: 600; }
-.refresh-btn { color: #22D3EE !important; }
+.filter-select { flex: 0 1 160px; min-width: 130px; }
+.filter-select--wide { flex-basis: 210px; min-width: 170px; }
 .result-count { color: #94A3B8; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 
-.chips-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-}
+.chips-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .chips-label { color: #64748B; font-size: 12px; font-weight: 600; }
-.filter-chip {
-  background: rgba(34, 211, 238, 0.12) !important;
-  color: #22D3EE !important;
-}
+.filter-chip { background: rgba(34, 211, 238, 0.12) !important; color: #22D3EE !important; }
 .filter-chip ::v-deep .v-icon { color: #22D3EE !important; }
 .chip-key { color: #94A3B8; margin-right: 4px; }
 
-/* =========================================================
-   FIELDS
-========================================================= */
+/* ---------- Fields ---------- */
 .dark-field ::v-deep .v-input__control .v-input__slot {
   background: rgba(255, 255, 255, 0.03) !important;
   border-radius: 8px;
@@ -2325,24 +2427,27 @@ export default {
 .dark-field ::v-deep .v-file-input__text { color: #F1F5F9 !important; }
 .dark-field ::v-deep .v-label { color: #94A3B8 !important; }
 .dark-field.v-input--is-focused ::v-deep fieldset { border-color: #22D3EE !important; }
-.dark-field ::v-deep .v-icon,
-.dark-field ::v-deep .v-input__prepend-outer .v-icon { color: #64748B !important; }
-.dark-field ::v-deep .v-file-input__text--placeholder { color: #94A3B8 !important; }
+.dark-field ::v-deep .v-icon { color: #64748B !important; }
 .dark-field.v-input--is-disabled { opacity: 0.55; }
 
-/* =========================================================
-   TABLE
-========================================================= */
+::v-deep .v-menu__content .v-list { background: #0F1729 !important; }
+::v-deep .v-menu__content .v-list-item__title { color: #E2E8F0 !important; }
+::v-deep .v-menu__content .v-list-item--active { background: rgba(34, 211, 238, 0.12) !important; }
+::v-deep .v-menu__content .v-list-item:hover { background: rgba(255, 255, 255, 0.05) !important; }
+.menu-list { background: #0F1729 !important; border: 1px solid rgba(148, 163, 184, 0.16); }
+
+/* ---------- Table ---------- */
 .dark-table { background: transparent !important; }
 .dark-table ::v-deep table { background: transparent; table-layout: auto; }
 .dark-table ::v-deep th {
   background: rgba(148, 163, 184, 0.05) !important;
   color: #94A3B8 !important;
-  font-size: 12px !important;
+  font-size: 12.5px !important;
   font-weight: 600 !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
   white-space: nowrap;
 }
+.dark-table ::v-deep th .v-icon { color: #94A3B8 !important; }
 .dark-table ::v-deep td {
   color: #E2E8F0 !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.08) !important;
@@ -2364,7 +2469,6 @@ export default {
 .dark-table ::v-deep .v-data-footer__icons-before .v-icon,
 .dark-table ::v-deep .v-data-footer__icons-after .v-icon { color: #94A3B8 !important; }
 
-/* thumbnail */
 .thumb {
   display: block;
   width: 64px;
@@ -2381,32 +2485,14 @@ export default {
 .thumb:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
 .thumb img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 6px; }
 
-/* question cell: text always starts at the same left edge */
 .question-cell { min-width: 220px; max-width: 560px; }
-.question-text {
-  line-height: 1.6;
-  color: #F1F5F9;
-  word-break: break-word;
-}
-.answer-line {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 5px;
-  font-size: 12px;
-  color: #94A3B8;
-}
+.question-text { line-height: 1.6; color: #F1F5F9; word-break: break-word; }
+.answer-line { display: flex; align-items: center; gap: 5px; margin-top: 5px; font-size: 12px; color: #94A3B8; }
 .answer-line span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .grade-subject { display: flex; flex-direction: column; line-height: 1.35; max-width: 180px; }
 .grade-name { color: #F1F5F9; font-weight: 600; }
-.subject-name {
-  color: #94A3B8;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.subject-name { color: #94A3B8; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .medium-text { color: #CBD5E1; }
 
 .difficulty { display: inline-flex; align-items: center; gap: 6px; }
@@ -2415,24 +2501,27 @@ export default {
 .diff-medium .dot { background: #F59E0B; }
 .diff-hard .dot { background: #F87171; }
 
-.empty-text { color: #64748B; }
-
-.chip-neutral { background: rgba(148, 163, 184, 0.14) !important; color: #E2E8F0 !important; }
-.chip-green { background: rgba(52, 211, 153, 0.16) !important; color: #34D399 !important; }
-.chip-amber { background: rgba(245, 158, 11, 0.16) !important; color: #F59E0B !important; }
-.chip-red { background: rgba(248, 113, 113, 0.16) !important; color: #F87171 !important; }
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.st-green   { background: rgba(52, 211, 153, 0.14); color: #34D399; }
+.st-amber   { background: rgba(245, 158, 11, 0.16); color: #FBBF24; }
+.st-red     { background: rgba(248, 113, 113, 0.14); color: #F87171; }
+.st-neutral { background: rgba(148, 163, 184, 0.14); color: #CBD5E1; }
 
 .row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 2px; }
-.act-approve { color: #34D399 !important; }
-.act-edit { color: #F59E0B !important; }
-.act-delete { color: #F87171 !important; }
-.act-more { color: #94A3B8 !important; }
-.menu-list { background: #0F1729 !important; border: 1px solid rgba(148, 163, 184, 0.16); }
-.menu-list ::v-deep .v-list-item__title { color: #E2E8F0; font-size: 13.5px; }
 
-/* =========================================================
-   DRAWER
-========================================================= */
+.empty-state { display: flex; flex-direction: column; align-items: center; padding: 44px 16px; text-align: center; }
+.empty-title { color: #E2E8F0; font-weight: 600; font-size: 16px; margin-top: 10px; }
+.empty-text { color: #64748B; font-size: 13.5px; margin-top: 4px; }
+
+/* ---------- Drawer ---------- */
 .detail-drawer {
   background: #0F1729 !important;
   border-left: 1px solid rgba(148, 163, 184, 0.16);
@@ -2451,7 +2540,6 @@ export default {
 .drawer-head-right { display: flex; align-items: center; gap: 2px; }
 .drawer-id { color: #64748B; margin-left: 10px; font-size: 13px; }
 .drawer-position { color: #64748B; font-size: 12px; margin-right: 6px; }
-
 .drawer-body { flex: 1; overflow-y: auto; padding: 20px; }
 .drawer-meta { color: #94A3B8; font-size: 12.5px; margin-bottom: 14px; }
 .drawer-meta .sep { color: #475569; margin: 0 4px; }
@@ -2500,13 +2588,13 @@ export default {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  flex: 0 0 26px;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   border-radius: 50%;
   background: rgba(148, 163, 184, 0.16);
   color: #E2E8F0;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
 }
 .option-row--correct .option-key,
@@ -2526,16 +2614,8 @@ export default {
   padding: 14px 20px;
   border-top: 1px solid rgba(148, 163, 184, 0.12);
 }
-.reject-outline-btn {
-  color: #F87171 !important;
-  border-color: rgba(248, 113, 113, 0.5) !important;
-  text-transform: none;
-  font-weight: 600;
-}
 
-/* =========================================================
-   IMAGE PREVIEW
-========================================================= */
+/* ---------- Image preview ---------- */
 .image-dialog { position: relative; padding: 12px; background: #0B1120 !important; }
 .image-dialog-img { display: block; width: 100%; max-height: 80vh; object-fit: contain; border-radius: 8px; }
 .image-dialog-close {
@@ -2547,24 +2627,34 @@ export default {
   color: #E2E8F0 !important;
 }
 
-/* =========================================================
-   DIALOGS
-========================================================= */
-.dialog-card { background: #0F1729 !important; border: 1px solid rgba(148, 163, 184, 0.16); }
-.dialog-title { color: #F1F5F9; font-family: 'Sora', 'Poppins', sans-serif; font-weight: 700; }
-.dialog-title--danger { color: #F87171; }
-.dialog-body { color: #CBD5E1; }
-.delete-preview { color: #F1F5F9; }
-.dialog-actions { border-top: 1px solid rgba(148, 163, 184, 0.1); padding-top: 12px; }
-
-.edit-body { padding-top: 4px !important; }
-.edit-label {
-  color: #CBD5E1;
-  font-size: 13px;
+/* ---------- Dialogs ---------- */
+.dialog-card { background: #0F1729 !important; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 14px; }
+.dialog-title {
+  color: #F1F5F9;
+  font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 700;
-  margin-bottom: 8px;
+  padding: 20px 24px 8px !important;
 }
-.optional { color: #64748B; font-size: 11px; font-weight: 500; margin-left: 4px; }
+.dialog-sub { color: #94A3B8; font-family: 'Roboto', sans-serif; font-weight: 400; font-size: 13.5px; margin-top: 4px; }
+.dialog-body { padding: 8px 24px !important; color: #CBD5E1; }
+.edit-body { max-height: 68vh; }
+.dialog-actions { border-top: 1px solid rgba(148, 163, 184, 0.1); padding: 12px 24px !important; }
+
+.quote {
+  padding: 12px 14px;
+  border-left: 3px solid rgba(148, 163, 184, 0.35);
+  background: rgba(148, 163, 184, 0.06);
+  border-radius: 0 8px 8px 0;
+  color: #F1F5F9;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.form-section { padding: 14px 0 6px; border-bottom: 1px solid rgba(148, 163, 184, 0.1); margin-bottom: 8px; }
+.form-section:last-child { border-bottom: 0; }
+.section-title { color: #F1F5F9; font-size: 15px; font-weight: 600; margin: 0; }
+.section-hint { color: #94A3B8; font-size: 13px; margin: 2px 0 14px; }
+.optional { color: #64748B; font-size: 11.5px; font-weight: 500; margin-left: 6px; }
 
 .edit-image-box {
   padding: 14px;
@@ -2586,24 +2676,13 @@ export default {
 }
 .edit-option--correct { border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.05); }
 .edit-option .dark-field { flex: 1; }
-
+.option-key--button { border: 0; cursor: pointer; font-family: inherit; }
+.option-key--button:hover { background: rgba(52, 211, 153, 0.35); }
+.option-key--button:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
+.correct-tag { color: #34D399; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .hint-text { color: #94A3B8; font-size: 12.5px; margin: 6px 0 0; }
 
-.cancel-btn { color: #94A3B8 !important; text-transform: none; }
-.save-btn {
-  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
-  color: #0B1120 !important;
-  font-weight: 700;
-  text-transform: none;
-}
-.delete-confirm-btn { background: #F87171 !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
-.approve-confirm-btn { background: #34D399 !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
-.reject-confirm-btn { background: #F87171 !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
-.submit-confirm-btn { background: #22D3EE !important; color: #0B1120 !important; font-weight: 700; text-transform: none; }
-
-/* =========================================================
-   RESPONSIVE
-========================================================= */
+/* ---------- Responsive ---------- */
 @media (max-width: 960px) {
   .filter-search { max-width: none; flex-basis: 100%; }
   .result-count { display: none; }
