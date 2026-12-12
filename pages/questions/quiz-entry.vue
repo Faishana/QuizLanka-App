@@ -1083,15 +1083,35 @@ export default {
   methods: {
     /* -------------------------------- API Helpers -------------------------------- */
 
+    /**
+     * Extract rows from any of the common API response shapes:
+     * - Axios wrapper: { data: {...} }
+     * - Laravel pagination: { data: { data: [...] } }
+     * - Plain: { data: [...] } or [...]
+     */
     extractRows (response) {
       let result = response
 
-      if (result && result.data !== undefined) { result = result.data }
-      if (Array.isArray(result)) { return result }
+      // Axios response wrapper
+      if (result && result.data !== undefined && !Array.isArray(result)) {
+        result = result.data
+      }
+
+      // Laravel pagination: { data: { data: [...] } }
       if (result && result.data && Array.isArray(result.data.data)) {
         return result.data.data
       }
-      if (result && Array.isArray(result.data)) { return result.data }
+
+      // Laravel pagination or normal response: { data: [...] }
+      if (result && Array.isArray(result.data)) {
+        return result.data
+      }
+
+      // Direct array
+      if (Array.isArray(result)) {
+        return result
+      }
+
       return []
     },
 
@@ -1194,10 +1214,15 @@ export default {
     },
 
     async loadLessons (gradeId, subjectId, termId) {
+      if (!gradeId || !subjectId || !termId) {
+        this.lessons = []
+        return
+      }
+
       this.loadingLessons = true
 
       try {
-        const response = await this.$axios.get('/admin/lessons', {
+        const response = await this.$axios.$get('/admin/lessons', {
           params: {
             grade_id: gradeId,
             subject_id: subjectId,
@@ -1207,10 +1232,21 @@ export default {
           }
         })
 
-        this.lessons = response.data?.data?.data || []
+        this.lessons = this.extractRows(response)
+
+        // Keep the selected lesson only if it belongs to this term's list.
+        if (
+          this.quiz.lesson_id &&
+          !this.lessons.some(
+            lesson => Number(lesson.id) === Number(this.quiz.lesson_id)
+          )
+        ) {
+          this.quiz.lesson_id = null
+        }
       } catch (error) {
         console.error('Failed to load lessons:', error)
         this.lessons = []
+        this.notify('Failed to load lessons.', 'error')
       } finally {
         this.loadingLessons = false
       }
@@ -1268,6 +1304,49 @@ export default {
     },
 
     /**
+     * Extract the term ID from a lesson object.
+     * Supports several possible API shapes (foreign key, single
+     * relationship, plural relationship, camelCase variant).
+     */
+    getLessonTermId (lesson) {
+      if (!lesson) {
+        return null
+      }
+
+      // Direct foreign-key fields
+      if (lesson.term_id) {
+        return Number(lesson.term_id)
+      }
+
+      if (lesson.exam_term_id) {
+        return Number(lesson.exam_term_id)
+      }
+
+      // Single term relationship
+      if (lesson.exam_term && lesson.exam_term.id) {
+        return Number(lesson.exam_term.id)
+      }
+
+      // Multiple terms relationship (Laravel JSON)
+      if (
+        Array.isArray(lesson.exam_terms) &&
+        lesson.exam_terms.length
+      ) {
+        return Number(lesson.exam_terms[0].id)
+      }
+
+      // Alternative camelCase relationship
+      if (
+        Array.isArray(lesson.examTerms) &&
+        lesson.examTerms.length
+      ) {
+        return Number(lesson.examTerms[0].id)
+      }
+
+      return null
+    },
+
+    /**
      * Load an existing quiz for edit mode.
      */
     async loadQuiz (id) {
@@ -1297,18 +1376,14 @@ export default {
         )
 
         // Detect the term from the loaded lesson (if the API provides
-        // the lesson relation with its term). We prefer exam_term_id when
-        // explicitly returned, otherwise fall back to lesson.exam_terms[0].
-        let derivedTermId = quizData.exam_term_id || null
+        // the lesson relation with its term). We use the helper so that
+        // many possible shapes are supported.
+        const lessonData = quizData.lesson || null
 
-        if (
-          !derivedTermId &&
-          quizData.lesson &&
-          Array.isArray(quizData.lesson.exam_terms) &&
-          quizData.lesson.exam_terms.length
-        ) {
-          derivedTermId = quizData.lesson.exam_terms[0].id
-        }
+        const derivedTermId =
+          quizData.exam_term_id ||
+          this.getLessonTermId(lessonData) ||
+          null
 
         // Load basic quiz details first.
         this.quiz = {
@@ -1391,22 +1466,42 @@ export default {
             )
           }
         } else if (this.quiz.grade_id) {
-          // For A/L grades, subjects must be loaded with the saved stream.
+          // First load subjects for the saved grade and A/L stream.
           await this.loadSubjects(
             this.quiz.grade_id,
             this.isAlGrade ? this.quiz.al_stream : null
           )
 
+          // Then load terms for the saved subject.
           if (this.quiz.subject_id) {
             await this.loadTerms()
+          }
 
-            if (this.quiz.exam_term_id) {
-              await this.loadLessons(
-                this.quiz.grade_id,
-                this.quiz.subject_id,
+          // Ensure the saved term is available before loading lessons.
+          if (this.quiz.exam_term_id) {
+            const termExists = this.terms.some(
+              term => Number(term.id) === Number(this.quiz.exam_term_id)
+            )
+
+            if (!termExists) {
+              console.warn(
+                'Saved exam term was not found in the terms API:',
                 this.quiz.exam_term_id
               )
             }
+          }
+
+          // Finally load lessons for the saved grade, subject and term.
+          if (
+            this.quiz.grade_id &&
+            this.quiz.subject_id &&
+            this.quiz.exam_term_id
+          ) {
+            await this.loadLessons(
+              this.quiz.grade_id,
+              this.quiz.subject_id,
+              this.quiz.exam_term_id
+            )
           }
         }
 
@@ -1968,29 +2063,65 @@ export default {
       this.$router.push('/questions/manual-quizzes')
     },
 
+    /**
+     * Start a completely new quiz after a save.
+     * Exits edit mode, clears every stored ID and removes the
+     * `?edit=` query parameter so the next Save uses POST.
+     */
     startNewQuiz () {
       this.savedDialog = false
-      this.resetEverything(true)
+
+      // Exit edit mode completely
+      this.editMode = false
+      this.editingQuizId = null
       this.savedQuizId = null
+
+      // Reset all quiz data (also clears IDs — see resetEverything)
+      this.resetEverything(true)
+
+      // Remove the ?edit= query parameter if present so a page reload
+      // does not re-enter edit mode for the old quiz.
+      if (this.$route.query.edit) {
+        this.$router.replace({
+          path: this.$route.path,
+          query: {}
+        })
+      }
     },
 
+    /**
+     * Reset every piece of quiz state.
+     * Clears quiz details, questions, dropdown data, IDs and edit flags.
+     */
     resetEverything (silent = false) {
       this.questions.forEach(q => this.revokeImage(q.question_image))
       this.revokeImage(this.current.question_image)
 
+      // Reset quiz details
       this.quiz = emptyQuiz()
       this.questions = []
       this.current = emptyQuestion()
       this.editingIndex = null
-      this.savedQuizId = null
 
+      // Reset saved / edit identifiers
+      this.savedQuizId = null
+      this.editingQuizId = null
+      this.editMode = false
+
+      // Reset dropdown data
       this.subjects = []
       this.terms = []
       this.lessons = []
       this.governmentExams = []
       this.governmentExamSubjects = []
 
-      this.savedSummary = { id: null, title: '', count: 0 }
+      // Reset summary
+      this.savedSummary = {
+        id: null,
+        title: '',
+        count: 0
+      }
+
       this.resetImageInput()
 
       if (silent !== true) {
