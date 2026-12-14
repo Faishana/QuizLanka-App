@@ -1,80 +1,75 @@
 <template>
   <div class="quiz-entry-page">
-    <!-- =========================
-         PAGE HEADER
-    ========================== -->
-    <div class="page-header">
+    <!-- ============ PAGE HEADER ============ -->
+    <div class="page-head mb-6">
       <div>
         <h1 class="page-title">
-          {{ editMode ? 'Edit Quiz' : 'Quiz Entry' }}
+          {{ editMode ? 'Edit quiz' : 'Add quiz' }}
         </h1>
         <p class="page-subtitle">
           {{
             editMode
-              ? 'Edit the quiz, questions and options.'
-              : 'Create a general quiz by entering its questions manually.'
+              ? 'Update the quiz details and its questions, then save your changes.'
+              : 'Create a quiz by typing in its questions. Fill in the details, add your questions one by one, then save the quiz.'
           }}
         </p>
       </div>
 
-      <div class="header-actions">
-        <v-btn
-          outlined
-          class="header-btn header-btn--accent"
-          @click="$router.push('/questions/manual-quizzes')"
-        >
+      <div class="head-actions">
+        <v-btn outlined class="ghost-btn" @click="$router.push('/questions/manual-quizzes')">
           <v-icon left size="18">
             mdi-file-document-edit-outline
           </v-icon>
-          Manual Quizzes
+          Manual quizzes
         </v-btn>
 
-        <v-btn
-          outlined
-          class="header-btn"
-          @click="$router.push('/questions')"
-        >
+        <v-btn outlined class="ghost-btn" @click="$router.push('/questions')">
           <v-icon left size="18">
             mdi-arrow-left
           </v-icon>
-          Question Bank
+          Question bank
         </v-btn>
       </div>
     </div>
 
-    <!-- =========================
-         LOADING STATE
-    ========================== -->
-    <v-card v-if="loadingQuiz" class="panel-card mb-6" flat>
+    <!-- ============ LOADING ============ -->
+    <v-card v-if="loadingQuiz" class="panel-card" flat>
       <v-card-text class="text-center py-10">
-        <v-progress-circular
-          indeterminate
-          color="#22D3EE"
-          size="42"
-        />
+        <v-progress-circular indeterminate color="#22D3EE" size="42" />
         <div class="loading-text mt-4">
-          Loading quiz...
+          Loading quiz…
         </div>
       </v-card-text>
     </v-card>
 
     <v-row v-else>
-      <!-- =========================================================
+      <!-- =====================================================
            MAIN COLUMN
-      ========================================================== -->
+      ====================================================== -->
       <v-col cols="12" lg="8">
-        <!-- ================= QUIZ DETAILS ================= -->
+        <!-- ============ QUIZ DETAILS ============ -->
         <v-card class="panel-card mb-6" flat>
-          <v-card-title class="panel-title">
-            <v-icon left color="#22D3EE" size="22">
-              mdi-clipboard-text-outline
-            </v-icon>
-            Quiz Details
-          </v-card-title>
+          <div class="card-head">
+            <span class="card-icon cyan">
+              <v-icon size="20">mdi-clipboard-text-outline</v-icon>
+            </span>
+            <div>
+              <div class="card-title">
+                Quiz details
+              </div>
+              <div class="card-sub">
+                These apply to the whole quiz.
+              </div>
+            </div>
+          </div>
 
-          <v-card-text class="pt-5">
-            <v-row>
-              <v-col cols="12" md="8">
+          <v-card-text class="pt-0">
+            <!-- About -->
+            <h3 class="group-title">
+              About the quiz
+            </h3>
+            <v-row dense>
+              <v-col cols="12" md="7">
                 <v-text-field
                   v-model="quiz.title"
                   label="Quiz title"
@@ -86,7 +81,7 @@
                 />
               </v-col>
 
-              <v-col cols="12" md="4">
+              <v-col cols="12" md="5">
                 <v-text-field
                   v-model="quiz.topic"
                   label="Topic (optional)"
@@ -98,8 +93,32 @@
                 />
               </v-col>
 
+              <v-col cols="12">
+                <v-textarea
+                  v-model="quiz.description"
+                  label="Description (optional)"
+                  placeholder="A short note students see before they start the quiz."
+                  outlined
+                  dense
+                  rows="2"
+                  auto-grow
+                  hide-details
+                  class="dark-field"
+                />
+              </v-col>
+            </v-row>
+
+            <!-- Where it belongs -->
+            <h3 class="group-title mt-5">
+              Where it belongs
+            </h3>
+            <p class="group-hint">
+              Pick the grade first. Each choice unlocks the next one.
+            </p>
+
+            <v-row dense>
               <!-- Grade -->
-              <v-col cols="12" md="3">
+              <v-col cols="12" md="4">
                 <v-select
                   v-model="quiz.grade_id"
                   :items="grades"
@@ -116,13 +135,13 @@
               </v-col>
 
               <!-- A/L Stream -->
-              <v-col v-if="isAlGrade && !isGovGrade" cols="12" md="3">
+              <v-col v-if="isAlGrade && !isGovGrade" cols="12" md="4">
                 <v-select
                   v-model="quiz.al_stream"
                   :items="streamOptions"
                   item-text="text"
                   item-value="value"
-                  label="A/L Stream"
+                  label="A/L stream"
                   placeholder="Select A/L stream"
                   outlined
                   dense
@@ -138,7 +157,7 @@
                   :items="governmentExams"
                   item-text="name"
                   item-value="id"
-                  label="Government Exam Type"
+                  label="Government exam"
                   placeholder="Select exam type"
                   outlined
                   dense
@@ -150,14 +169,14 @@
               </v-col>
 
               <!-- Government Exam Subject -->
-              <v-col v-if="isGovGrade" cols="12" md="5">
+              <v-col v-if="isGovGrade" cols="12" md="4">
                 <v-select
                   v-model="quiz.government_exam_subject_id"
                   :items="governmentExamSubjects"
                   item-text="name"
                   item-value="id"
-                  label="Government Exam Subject"
-                  placeholder="Select exam subject"
+                  label="Exam subject"
+                  :placeholder="quiz.government_exam_id ? 'Select exam subject' : 'Choose an exam first'"
                   outlined
                   dense
                   hide-details
@@ -168,11 +187,7 @@
               </v-col>
 
               <!-- Normal School Subject -->
-              <v-col
-                v-if="quiz.grade_id && !isGovGrade"
-                cols="12"
-                :md="isAlGrade ? 3 : 5"
-              >
+              <v-col v-if="quiz.grade_id && !isGovGrade" cols="12" md="4">
                 <v-select
                   v-model="quiz.subject_id"
                   :items="filteredSubjects"
@@ -193,18 +208,14 @@
               </v-col>
 
               <!-- Term Selection -->
-              <v-col
-                v-if="quiz.grade_id && quiz.subject_id && !isGovGrade"
-                cols="12"
-                :md="isAlGrade ? 3 : 4"
-              >
+              <v-col v-if="quiz.grade_id && quiz.subject_id && !isGovGrade" cols="12" md="4">
                 <v-select
                   v-model="quiz.exam_term_id"
                   :items="terms"
                   item-text="name"
                   item-value="id"
-                  label="Select Term"
-                  placeholder="Choose Term"
+                  label="Term"
+                  placeholder="Choose term"
                   outlined
                   dense
                   hide-details
@@ -216,18 +227,14 @@
               </v-col>
 
               <!-- Lesson Selection -->
-              <v-col
-                v-if="quiz.exam_term_id && !isGovGrade"
-                cols="12"
-                :md="isAlGrade ? 3 : 5"
-              >
+              <v-col v-if="quiz.exam_term_id && !isGovGrade" cols="12" md="4">
                 <v-select
                   v-model="quiz.lesson_id"
                   :items="lessons"
                   item-text="title"
                   item-value="id"
-                  label="Select Lesson"
-                  placeholder="Choose Lesson"
+                  label="Lesson"
+                  placeholder="Choose lesson"
                   outlined
                   dense
                   hide-details
@@ -237,8 +244,14 @@
                   no-data-text="No lessons available for this term"
                 />
               </v-col>
+            </v-row>
 
-              <v-col cols="12" :md="isAlGrade ? 3 : 4">
+            <!-- Settings -->
+            <h3 class="group-title mt-5">
+              Quiz settings
+            </h3>
+            <v-row dense align="center">
+              <v-col cols="12" sm="6" md="4">
                 <v-select
                   v-model="quiz.medium"
                   :items="mediums"
@@ -252,12 +265,12 @@
                 />
               </v-col>
 
-              <v-col cols="12" md="4">
+              <v-col cols="12" sm="6" md="4">
                 <v-text-field
                   v-model.number="quiz.target_questions"
                   type="number"
                   min="1"
-                  label="Planned number of questions"
+                  label="Planned questions"
                   outlined
                   dense
                   hide-details
@@ -265,62 +278,65 @@
                 />
               </v-col>
 
-              <v-col cols="12" md="4" class="d-flex align-center">
-                <v-switch
-                  v-model="quiz.shuffle_questions"
-                  label="Shuffle questions"
-                  dense
-                  hide-details
-                  inset
-                  class="dark-switch mt-0"
-                />
-              </v-col>
-
-              <v-col cols="12">
-                <v-textarea
-                  v-model="quiz.description"
-                  label="Description (optional)"
-                  placeholder="A short note students see before they start the quiz."
-                  outlined
-                  dense
-                  rows="2"
-                  auto-grow
-                  hide-details
-                  class="dark-field"
-                />
+              <v-col cols="12" md="4">
+                <div class="switch-row">
+                  <div>
+                    <div class="switch-title">
+                      Shuffle questions
+                    </div>
+                    <div class="switch-sub">
+                      Random order for each student
+                    </div>
+                  </div>
+                  <v-switch
+                    v-model="quiz.shuffle_questions"
+                    color="success"
+                    inset
+                    hide-details
+                    class="mt-0 pt-0"
+                    aria-label="Shuffle questions"
+                  />
+                </div>
               </v-col>
             </v-row>
           </v-card-text>
         </v-card>
 
-        <!-- ================= QUESTION ENTRY ================= -->
+        <!-- ============ QUESTION ENTRY ============ -->
         <v-card ref="entryCard" class="panel-card" flat>
-          <v-card-title class="panel-title">
-            <v-icon left color="#8B5CF6" size="22">
-              mdi-help-circle-outline
-            </v-icon>
-
-            <span v-if="editingIndex === null">
-              Question {{ questions.length + 1 }}
+          <div class="card-head">
+            <span class="card-icon violet">
+              <v-icon size="20">mdi-help-circle-outline</v-icon>
             </span>
-            <span v-else>
-              Editing question {{ editingIndex + 1 }}
-            </span>
-
+            <div>
+              <div class="card-title">
+                <template v-if="editingIndex === null">
+                  Question {{ questions.length + 1 }}
+                </template>
+                <template v-else>
+                  Editing question {{ editingIndex + 1 }}
+                </template>
+              </div>
+              <div class="card-sub">
+                {{ optionKeys.length }} answer options
+                <template v-if="isAlGrade && !isGovGrade">
+                  (A/L quizzes use A to E)
+                </template>
+              </div>
+            </div>
             <v-spacer />
-
             <v-btn
               v-if="editingIndex !== null"
               small
               text
-              class="clear-btn"
+              class="link-btn"
               @click="cancelEdit"
             >
               Cancel editing
             </v-btn>
-          </v-card-title>
+          </div>
 
-          <v-card-text class="pt-5">
+          <v-card-text class="pt-0">
             <div class="field-label">
               Question <span class="required">*</span>
             </div>
@@ -329,18 +345,16 @@
               outlined
               rows="3"
               auto-grow
-              placeholder="Type the question here..."
+              placeholder="Type the question here…"
               hide-details
               class="dark-field"
             />
 
+            <!-- Image -->
             <div class="field-label mt-5">
               Question image <span class="optional">Optional</span>
             </div>
 
-            <!-- =========================
-                 IMAGE PREVIEW (uses preview URL)
-            ========================== -->
             <div
               v-if="current.image_preview_url || current.question_image"
               class="question-image-preview"
@@ -356,6 +370,7 @@
                 icon
                 small
                 class="image-remove-btn"
+                aria-label="Remove image"
                 :disabled="uploadingImage"
                 @click="removeImage"
               >
@@ -369,7 +384,10 @@
               v-else
               class="image-upload"
               :class="{ 'image-upload--disabled': uploadingImage }"
+              role="button"
+              tabindex="0"
               @click="!uploadingImage && openImagePicker()"
+              @keyup.enter="!uploadingImage && openImagePicker()"
             >
               <v-progress-circular
                 v-if="uploadingImage"
@@ -378,21 +396,15 @@
                 width="3"
                 color="#22D3EE"
               />
-
-              <v-icon
-                v-else
-                size="30"
-                color="#22D3EE"
-              >
+              <v-icon v-else size="30" color="#22D3EE">
                 mdi-image-plus-outline
               </v-icon>
 
               <div class="upload-title">
-                {{ uploadingImage ? 'Uploading image...' : 'Add an image' }}
+                {{ uploadingImage ? 'Uploading image…' : 'Add an image' }}
               </div>
-
               <div class="upload-subtitle">
-                JPG, PNG or WEBP, up to 5MB
+                JPG, PNG or WEBP · up to 5 MB
               </div>
             </div>
 
@@ -405,14 +417,21 @@
               @change="onImageSelected"
             >
 
+            <!-- Options -->
             <div class="options-head mt-6">
               <div class="field-label mb-0">
-                Options <span class="required">*</span>
+                Answer options <span class="required">*</span>
               </div>
-              <div class="options-hint">
-                Click a letter to mark the correct answer
-              </div>
+              <span class="correct-status" :class="{ 'is-set': current.correct_answer }">
+                <v-icon size="15">
+                  {{ current.correct_answer ? 'mdi-check-circle' : 'mdi-alert-circle-outline' }}
+                </v-icon>
+                {{ current.correct_answer ? `Correct answer: ${current.correct_answer}` : 'Pick the correct answer' }}
+              </span>
             </div>
+            <p class="group-hint">
+              Click a letter to mark that option as the correct answer.
+            </p>
 
             <div
               v-for="key in optionKeys"
@@ -424,7 +443,7 @@
                 type="button"
                 class="option-badge"
                 :aria-pressed="current.correct_answer === key"
-                :title="`Mark ${key} as the correct answer`"
+                :aria-label="`Mark option ${key} as the correct answer`"
                 @click="current.correct_answer = key"
               >
                 {{ key }}
@@ -439,31 +458,30 @@
                 class="dark-field option-input"
               />
 
-              <v-icon
-                v-if="current.correct_answer === key"
-                size="20"
-                color="#4ADE80"
-              >
+              <v-icon v-if="current.correct_answer === key" size="20" color="#34D399">
                 mdi-check-circle
               </v-icon>
             </div>
 
+            <!-- Difficulty -->
             <div class="field-label mt-6">
               Difficulty
             </div>
-            <div class="segmented">
+            <div class="segmented" role="group" aria-label="Difficulty">
               <button
                 v-for="d in difficultyOptions"
                 :key="d.value"
                 type="button"
                 class="segment"
                 :class="[`segment--${d.value}`, { 'segment--active': current.difficulty === d.value }]"
+                :aria-pressed="current.difficulty === d.value"
                 @click="current.difficulty = d.value"
               >
                 {{ d.text }}
               </button>
             </div>
 
+            <!-- Explanation -->
             <div class="field-label mt-6">
               Explanation <span class="optional">Optional</span>
             </div>
@@ -479,11 +497,11 @@
           </v-card-text>
 
           <v-card-actions class="entry-actions">
-            <v-btn text class="clear-btn" @click="resetCurrent">
+            <v-btn text class="cancel-btn" @click="resetCurrent">
               <v-icon left size="18">
-                mdi-refresh
+                mdi-eraser
               </v-icon>
-              Clear
+              Clear form
             </v-btn>
 
             <v-spacer />
@@ -498,9 +516,9 @@
         </v-card>
       </v-col>
 
-      <!-- =========================================================
+      <!-- =====================================================
            SIDEBAR
-      ========================================================== -->
+      ====================================================== -->
       <v-col cols="12" lg="4">
         <div class="sidebar">
           <v-card class="panel-card" flat>
@@ -510,28 +528,14 @@
               </div>
 
               <div class="summary-meta">
-                <v-chip v-if="gradeName" x-small class="meta-chip chip-cyan">
-                  {{ gradeName }}
-                </v-chip>
-                <v-chip
-                  v-if="isGovGrade && selectedGovernmentExamName"
-                  x-small
-                  class="meta-chip chip-cyan"
-                >
+                <span v-if="gradeName" class="tag tag-cyan">{{ gradeName }}</span>
+                <span v-if="isGovGrade && selectedGovernmentExamName" class="tag tag-cyan">
                   {{ selectedGovernmentExamName }}
-                </v-chip>
-                <v-chip v-if="subjectName" x-small class="meta-chip chip-violet">
-                  {{ subjectName }}
-                </v-chip>
-                <v-chip v-if="termName" x-small class="meta-chip chip-violet">
-                  {{ termName }}
-                </v-chip>
-                <v-chip v-if="lessonName" x-small class="meta-chip chip-violet">
-                  {{ lessonName }}
-                </v-chip>
-                <v-chip v-if="quiz.medium" x-small class="meta-chip chip-green">
-                  {{ mediumName }}
-                </v-chip>
+                </span>
+                <span v-if="subjectName" class="tag tag-violet">{{ subjectName }}</span>
+                <span v-if="termName" class="tag tag-violet">{{ termName }}</span>
+                <span v-if="lessonName" class="tag tag-violet">{{ lessonName }}</span>
+                <span v-if="quiz.medium" class="tag tag-green">{{ mediumName }}</span>
               </div>
 
               <div class="progress-row">
@@ -548,10 +552,29 @@
                 height="6"
                 rounded
                 color="#22D3EE"
-                class="question-progress"
+                background-color="rgba(148, 163, 184, 0.16)"
               />
             </v-card-text>
 
+            <!-- Checklist -->
+            <div class="checklist">
+              <div class="checklist-title">
+                Before you save
+              </div>
+              <div
+                v-for="item in checklist"
+                :key="item.label"
+                class="check-item"
+                :class="{ done: item.done }"
+              >
+                <v-icon size="16">
+                  {{ item.done ? 'mdi-check-circle' : 'mdi-circle-outline' }}
+                </v-icon>
+                {{ item.label }}
+              </div>
+            </div>
+
+            <!-- Entered questions -->
             <div v-if="questions.length" class="entered-list">
               <div
                 v-for="(q, index) in questions"
@@ -563,23 +586,27 @@
                   {{ index + 1 }}
                 </div>
 
-                <div class="entered-content" @click="editQuestion(index)">
-                  <div class="entered-text">
-                    {{ q.question_text }}
-                  </div>
-                  <div class="entered-meta">
+                <button type="button" class="entered-content" @click="editQuestion(index)">
+                  <span class="entered-text">{{ q.question_text }}</span>
+                  <span class="entered-meta">
                     <span class="answer-tag">Answer {{ q.correct_answer }}</span>
                     <span class="difficulty-dot" :class="`dot--${q.difficulty}`" />
                     <span>{{ capitalize(q.difficulty) }}</span>
                     <v-icon v-if="q.question_image" x-small class="ml-1">
                       mdi-image-outline
                     </v-icon>
-                  </div>
-                </div>
+                  </span>
+                </button>
 
                 <v-menu left offset-y>
                   <template #activator="{ on }">
-                    <v-btn icon x-small class="item-menu-btn" v-on="on">
+                    <v-btn
+                      icon
+                      x-small
+                      class="item-menu-btn"
+                      aria-label="Question actions"
+                      v-on="on"
+                    >
                       <v-icon size="18">
                         mdi-dots-vertical
                       </v-icon>
@@ -621,7 +648,7 @@
                     <v-list-item @click="removeQuestion(index)">
                       <v-list-item-icon class="mr-3">
                         <v-icon small color="#F87171">
-                          mdi-delete-outline
+                          mdi-trash-can-outline
                         </v-icon>
                       </v-list-item-icon>
                       <v-list-item-title>Delete</v-list-item-title>
@@ -632,7 +659,10 @@
             </div>
 
             <div v-else class="entered-empty">
-              Questions you add will appear here.
+              <v-icon size="28" color="#475569">
+                mdi-playlist-plus
+              </v-icon>
+              <div>Questions you add will be listed here.</div>
             </div>
 
             <div class="sidebar-actions">
@@ -640,6 +670,7 @@
                 block
                 class="primary-btn"
                 :loading="saving"
+                :disabled="saving"
                 @click="saveQuiz"
               >
                 <v-icon left size="18">
@@ -652,7 +683,7 @@
                 v-if="editMode"
                 block
                 text
-                class="clear-btn mt-2"
+                class="cancel-btn mt-2"
                 :disabled="saving"
                 @click="cancelEditMode"
               >
@@ -663,7 +694,7 @@
                 v-else
                 block
                 text
-                class="clear-btn mt-2"
+                class="cancel-btn mt-2"
                 :disabled="saving"
                 @click="resetEverything(false)"
               >
@@ -675,9 +706,7 @@
       </v-col>
     </v-row>
 
-    <!-- =========================
-         SAVED DIALOG
-    ========================== -->
+    <!-- ============ SAVED DIALOG ============ -->
     <v-dialog v-model="savedDialog" max-width="460">
       <v-card class="dialog-card">
         <v-card-text class="saved-body">
@@ -704,16 +733,16 @@
           <v-spacer />
 
           <template v-if="editMode">
-            <v-btn text class="clear-btn" @click="savedDialog = false">
+            <v-btn text class="cancel-btn" @click="savedDialog = false">
               Keep editing
             </v-btn>
             <v-btn class="primary-btn" @click="goToQuizzes">
-              Back to Quizzes
+              Back to quizzes
             </v-btn>
           </template>
 
           <template v-else>
-            <v-btn text class="clear-btn" @click="savedDialog = false">
+            <v-btn text class="cancel-btn" @click="savedDialog = false">
               Keep editing
             </v-btn>
             <v-btn class="primary-btn" @click="startNewQuiz">
@@ -727,7 +756,7 @@
     <v-snackbar
       v-model="snack.show"
       :color="snack.color"
-      :timeout="2800"
+      :timeout="3200"
       bottom
     >
       {{ snack.text }}
@@ -788,7 +817,7 @@ export default {
       savedDialog: false,
       savedSummary: { id: null, title: '', count: 0 },
 
-      snack: { show: true, text: '', color: 'success' },
+      snack: { show: false, text: '', color: 'success' },
 
       grades: [],
       subjects: [],
@@ -949,6 +978,36 @@ export default {
         Math.round((this.questions.length / target) * 100),
         100
       )
+    },
+
+    // Mirrors the rules in validateQuiz() so people can see what is left.
+    checklist () {
+      const q = this.quiz
+      const items = [
+        { label: 'Quiz title', done: Boolean(q.title && q.title.trim()) },
+        { label: 'Grade', done: Boolean(q.grade_id) }
+      ]
+
+      if (this.isGovGrade) {
+        items.push(
+          { label: 'Government exam', done: Boolean(q.government_exam_id) },
+          { label: 'Exam subject', done: Boolean(q.government_exam_subject_id) }
+        )
+      } else {
+        if (this.isAlGrade) {
+          items.push({ label: 'A/L stream', done: Boolean(q.al_stream) })
+        }
+
+        items.push(
+          { label: 'Subject', done: Boolean(q.subject_id) },
+          { label: 'Term', done: Boolean(q.exam_term_id) },
+          { label: 'Lesson', done: Boolean(q.lesson_id) }
+        )
+      }
+
+      items.push({ label: 'At least one question', done: this.questions.length > 0 })
+
+      return items
     }
   },
 
@@ -2133,134 +2192,139 @@ export default {
 </script>
 
 <style scoped>
-/* =========================================================
-   PAGE
-========================================================= */
-.quiz-entry-page { padding-bottom: 40px; }
-
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 24px;
-}
-.page-title { font-size: 28px; font-weight: 800; color: #f8fafc; margin: 0; }
-.page-subtitle { color: #94a3b8; font-size: 14px; margin: 6px 0 0; }
-
-.header-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.header-btn { border-color: #334155 !important; color: #cbd5e1 !important; text-transform: none; }
-.header-btn--accent { border-color: #22d3ee !important; color: #22d3ee !important; }
-
-.panel-card {
-  background: #111827 !important;
-  border: 1px solid #1f2937 !important;
-  border-radius: 14px !important;
-}
-.panel-title {
-  color: #f8fafc;
-  font-size: 17px;
+/* ---------- Header ---------- */
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.page-title {
+  color: #F1F5F9;
+  font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 700;
-  border-bottom: 1px solid #1f2937;
+  font-size: 26px;
+  margin: 0;
 }
+.page-subtitle { color: #94A3B8; font-size: 14px; line-height: 1.5; max-width: 640px; margin: 6px 0 0; }
+.head-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.loading-text { color: #94A3B8; font-size: 13px; font-weight: 600; }
 
-.loading-text {
-  color: #94a3b8;
-  font-size: 13px;
+/* ---------- Buttons ---------- */
+.ghost-btn {
+  color: #CBD5E1 !important;
+  border-color: rgba(148, 163, 184, 0.3) !important;
+  letter-spacing: 0;
+  text-transform: none;
   font-weight: 600;
 }
+.primary-btn {
+  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
+  color: #0B1120 !important;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: none !important;
+}
+.cancel-btn { color: #94A3B8 !important; text-transform: none; letter-spacing: 0; }
+.link-btn { color: #22D3EE !important; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.v-btn:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
 
-/* =========================================================
-   FIELDS
-========================================================= */
-.dark-field ::v-deep .v-input__slot { background: #0f172a !important; }
-.dark-field ::v-deep fieldset { border-color: #334155 !important; }
+/* ---------- Cards ---------- */
+.panel-card {
+  background: rgba(17, 25, 45, 0.72) !important;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 14px;
+}
+.card-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px; }
+.card-icon { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; }
+.card-icon .v-icon { color: inherit !important; }
+.card-icon.cyan   { background: rgba(34, 211, 238, 0.12); color: #22D3EE; }
+.card-icon.violet { background: rgba(139, 92, 246, 0.14); color: #A78BFA; }
+.card-title { color: #F1F5F9; font-family: 'Sora', 'Poppins', sans-serif; font-weight: 600; font-size: 16px; }
+.card-sub { color: #94A3B8; font-size: 12.5px; margin-top: 2px; }
+.group-title { color: #CBD5E1; font-size: 13px; font-weight: 700; margin: 4px 0 10px; }
+.group-hint { color: #94A3B8; font-size: 12.5px; margin: -4px 0 12px; }
+
+/* ---------- Fields ---------- */
+.dark-field ::v-deep .v-input__control .v-input__slot {
+  background: rgba(255, 255, 255, 0.03) !important;
+  border-radius: 8px;
+}
+.dark-field ::v-deep fieldset { border-color: rgba(148, 163, 184, 0.25) !important; }
 .dark-field ::v-deep input,
 .dark-field ::v-deep textarea,
-.dark-field ::v-deep .v-select__selection { color: #f8fafc !important; }
-.dark-field ::v-deep label,
-.dark-field ::v-deep .v-text-field__suffix { color: #94a3b8 !important; }
-.dark-field.v-input--is-focused ::v-deep fieldset { border-color: #22d3ee !important; }
-.dark-switch ::v-deep label { color: #cbd5e1 !important; font-size: 14px; }
+.dark-field ::v-deep .v-select__selection { color: #F1F5F9 !important; }
+.dark-field ::v-deep .v-label { color: #94A3B8 !important; }
+.dark-field.v-input--is-focused ::v-deep fieldset { border-color: #22D3EE !important; }
+.dark-field ::v-deep .v-icon { color: #64748B !important; }
+.dark-field ::v-deep .v-messages { color: #94A3B8 !important; }
 
-.field-label { color: #cbd5e1; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
-.required { color: #ef4444; }
-.optional { color: #64748b; font-size: 11px; font-weight: 500; margin-left: 5px; }
+::v-deep .v-menu__content .v-list { background: #0F1729 !important; }
+::v-deep .v-menu__content .v-list-item__title { color: #E2E8F0 !important; }
+::v-deep .v-menu__content .v-list-item--active { background: rgba(34, 211, 238, 0.12) !important; }
+::v-deep .v-menu__content .v-list-item:hover { background: rgba(255, 255, 255, 0.05) !important; }
 
-/* =========================================================
-   IMAGE UPLOAD
-========================================================= */
+.field-label { color: #CBD5E1; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+.required { color: #F87171; }
+.optional { color: #64748B; font-size: 11.5px; font-weight: 500; margin-left: 6px; }
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.switch-title { color: #E2E8F0; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.switch-sub { color: #64748B; font-size: 11px; }
+
+/* ---------- Image ---------- */
 .image-upload {
   min-height: 130px;
-  border: 1px dashed #334155;
+  border: 1px dashed rgba(148, 163, 184, 0.32);
   border-radius: 12px;
-  background: #0f172a;
+  background: rgba(255, 255, 255, 0.02);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
-.image-upload:hover { border-color: #22d3ee; }
-.image-upload--disabled {
-  cursor: not-allowed;
-  opacity: 0.85;
-  pointer-events: none;
-}
-.upload-title { color: #e2e8f0; font-size: 14px; font-weight: 700; margin-top: 6px; }
-.upload-subtitle { color: #64748b; font-size: 11px; margin-top: 3px; }
+.image-upload:hover,
+.image-upload:focus-visible { border-color: #22D3EE; background: rgba(34, 211, 238, 0.04); outline: none; }
+.image-upload--disabled { cursor: not-allowed; opacity: 0.85; pointer-events: none; }
+.upload-title { color: #E2E8F0; font-size: 14px; font-weight: 600; margin-top: 6px; }
+.upload-subtitle { color: #64748B; font-size: 12px; margin-top: 2px; }
 
-/* =========================================================
-   IMAGE PREVIEW (fixed layout)
-========================================================= */
 .question-image-preview {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   max-width: 100%;
-  width: auto;
   min-width: 200px;
   max-height: 280px;
-  margin-top: 8px;
   padding: 8px;
-  background: #111827;
-  border: 1px solid #334155;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(148, 163, 184, 0.25);
   border-radius: 10px;
   overflow: hidden;
 }
-
-.question-preview-img {
-  display: block;
-  max-width: 100%;
-  max-height: 260px;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-  border-radius: 6px;
-}
-
+.question-preview-img { display: block; max-width: 100%; max-height: 260px; width: auto; height: auto; object-fit: contain; border-radius: 6px; }
 .image-remove-btn {
   position: absolute;
   top: 8px;
   right: 8px;
   background: rgba(15, 23, 42, 0.85) !important;
-  color: #f87171 !important;
+  color: #F87171 !important;
 }
 
-/* =========================================================
-   OPTIONS
-========================================================= */
-.options-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-.options-hint { color: #64748b; font-size: 12px; }
+/* ---------- Options ---------- */
+.options-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.correct-status { display: inline-flex; align-items: center; gap: 5px; color: #FBBF24; font-size: 12.5px; font-weight: 600; }
+.correct-status .v-icon { color: inherit !important; }
+.correct-status.is-set { color: #34D399; }
 
 .option-row {
   display: flex;
@@ -2268,15 +2332,12 @@ export default {
   gap: 12px;
   padding: 8px 12px 8px 8px;
   margin-bottom: 10px;
-  border: 1px solid #1f2937;
+  border: 1px solid rgba(148, 163, 184, 0.14);
   border-radius: 12px;
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(255, 255, 255, 0.02);
   transition: border-color 0.15s ease, background 0.15s ease;
 }
-.option-row--correct {
-  border-color: rgba(74, 222, 128, 0.5);
-  background: rgba(34, 197, 94, 0.06);
-}
+.option-row--correct { border-color: rgba(52, 211, 153, 0.5); background: rgba(52, 211, 153, 0.06); }
 .option-input { flex: 1; }
 .option-row ::v-deep .v-input__slot { background: transparent !important; }
 .option-row ::v-deep fieldset { border-color: transparent !important; }
@@ -2285,166 +2346,139 @@ export default {
   width: 38px;
   height: 38px;
   flex: 0 0 38px;
-  border-radius: 9px;
-  border: 1px solid #334155;
-  background: #1e293b;
-  color: #22d3ee;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(148, 163, 184, 0.18);
+  color: #E2E8F0;
+  font-family: inherit;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease;
 }
-.option-badge:hover { border-color: #4ade80; }
-.option-badge:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
-.option-row--correct .option-badge {
-  background: #4ade80;
-  border-color: #4ade80;
-  color: #052e16;
-}
+.option-badge:hover { background: rgba(52, 211, 153, 0.35); }
+.option-badge:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
+.option-row--correct .option-badge { background: #34D399; color: #052E16; }
 
-/* =========================================================
-   DIFFICULTY (segmented)
-========================================================= */
+/* ---------- Difficulty ---------- */
 .segmented {
   display: inline-flex;
   padding: 4px;
-  border: 1px solid #1f2937;
+  border: 1px solid rgba(148, 163, 184, 0.2);
   border-radius: 10px;
-  background: #0f172a;
+  background: rgba(255, 255, 255, 0.03);
   gap: 4px;
 }
 .segment {
   min-width: 92px;
   padding: 8px 16px;
-  border: none;
+  border: 0;
   border-radius: 7px;
   background: transparent;
-  color: #94a3b8;
+  color: #94A3B8;
+  font-family: inherit;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
-.segment:hover { color: #e2e8f0; }
-.segment:focus-visible { outline: 2px solid #22d3ee; outline-offset: 1px; }
-.segment--easy.segment--active { background: rgba(34, 197, 94, 0.16); color: #4ade80; }
-.segment--medium.segment--active { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
-.segment--hard.segment--active { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+.segment:hover { color: #E2E8F0; }
+.segment:focus-visible { outline: 2px solid #22D3EE; outline-offset: 1px; }
+.segment--easy.segment--active   { background: rgba(52, 211, 153, 0.16); color: #34D399; }
+.segment--medium.segment--active { background: rgba(245, 158, 11, 0.16); color: #FBBF24; }
+.segment--hard.segment--active   { background: rgba(248, 113, 113, 0.16); color: #F87171; }
 
-/* =========================================================
-   ACTIONS
-========================================================= */
-.entry-actions { border-top: 1px solid #1f2937; padding: 16px 20px; }
-.clear-btn { color: #94a3b8 !important; text-transform: none; }
-.primary-btn {
-  background: #22d3ee !important;
-  color: #082f49 !important;
-  font-weight: 700;
-  text-transform: none;
-  box-shadow: none !important;
-}
+.entry-actions { border-top: 1px solid rgba(148, 163, 184, 0.12); padding: 14px 20px; }
 
-/* =========================================================
-   SIDEBAR
-========================================================= */
-.sidebar { position: sticky; top: 84px; }
-
-.summary-title {
-  color: #f8fafc;
-  font-size: 17px;
-  font-weight: 800;
-  line-height: 1.35;
-  word-break: break-word;
-}
-.summary-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 18px; min-height: 22px; }
-.meta-chip { font-weight: 600; }
-.chip-cyan { background: rgba(34, 211, 238, 0.12) !important; color: #22d3ee !important; }
-.chip-violet { background: rgba(139, 92, 246, 0.14) !important; color: #a78bfa !important; }
-.chip-green { background: rgba(52, 211, 153, 0.14) !important; color: #34d399 !important; }
-.chip-neutral { background: rgba(148, 163, 184, 0.14) !important; color: #cbd5e1 !important; }
+/* ---------- Sidebar ---------- */
+.sidebar { position: sticky; top: 16px; }
+.summary-title { color: #F1F5F9; font-family: 'Sora', 'Poppins', sans-serif; font-size: 17px; font-weight: 600; line-height: 1.35; word-break: break-word; }
+.summary-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 16px; min-height: 22px; }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.tag-cyan   { background: rgba(34, 211, 238, 0.12); color: #22D3EE; }
+.tag-violet { background: rgba(139, 92, 246, 0.14); color: #A78BFA; }
+.tag-green  { background: rgba(52, 211, 153, 0.14); color: #34D399; }
 
 .progress-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
-.progress-count { color: #f8fafc; font-size: 24px; font-weight: 800; }
-.progress-count span { color: #64748b; font-size: 16px; font-weight: 700; }
-.progress-count small { color: #64748b; font-size: 12px; font-weight: 600; margin-left: 6px; }
-.progress-percent { color: #22d3ee; font-size: 13px; font-weight: 700; }
-.question-progress ::v-deep .v-progress-linear__background { background-color: #1e293b !important; opacity: 1 !important; }
+.progress-count { color: #F1F5F9; font-family: 'Sora', 'Poppins', sans-serif; font-size: 24px; font-weight: 700; }
+.progress-count span { color: #64748B; font-size: 16px; font-weight: 600; }
+.progress-count small { color: #64748B; font-size: 12px; font-weight: 600; margin-left: 6px; }
+.progress-percent { color: #22D3EE; font-size: 13px; font-weight: 700; }
 
-.entered-list {
-  max-height: 380px;
-  overflow-y: auto;
-  border-top: 1px solid #1f2937;
-}
+.checklist { padding: 14px 20px; border-top: 1px solid rgba(148, 163, 184, 0.1); }
+.checklist-title { color: #94A3B8; font-size: 12px; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase; margin-bottom: 8px; }
+.check-item { display: flex; align-items: center; gap: 8px; padding: 3px 0; color: #94A3B8; font-size: 13px; }
+.check-item .v-icon { color: #475569 !important; }
+.check-item.done { color: #CBD5E1; }
+.check-item.done .v-icon { color: #34D399 !important; }
+
+.entered-list { max-height: 360px; overflow-y: auto; border-top: 1px solid rgba(148, 163, 184, 0.1); }
 .entered-item {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 12px 14px;
-  border-bottom: 1px solid #1f2937;
+  gap: 10px;
+  padding: 10px 12px 10px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.08);
   border-left: 3px solid transparent;
 }
-.entered-item--editing { background: rgba(139, 92, 246, 0.08); border-left-color: #8b5cf6; }
+.entered-item--editing { background: rgba(139, 92, 246, 0.08); border-left-color: #8B5CF6; }
 .entered-number {
-  min-width: 28px;
+  flex: 0 0 28px;
   height: 28px;
-  border-radius: 7px;
-  background: rgba(139, 92, 246, 0.14);
-  color: #a78bfa;
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: 8px;
+  background: rgba(139, 92, 246, 0.14);
+  color: #A78BFA;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
 }
-.entered-content { flex: 1; min-width: 0; cursor: pointer; }
+.entered-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+.entered-content:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; border-radius: 4px; }
 .entered-text {
-  color: #e2e8f0;
-  font-size: 13px;
+  color: #E2E8F0;
+  font-size: 13.5px;
   line-height: 1.45;
   display: -webkit-box;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.entered-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 5px;
-  color: #94a3b8;
-  font-size: 11.5px;
-}
-.answer-tag {
-  padding: 1px 7px;
-  border-radius: 5px;
-  background: rgba(74, 222, 128, 0.12);
-  color: #4ade80;
-  font-weight: 700;
-}
-.difficulty-dot { width: 7px; height: 7px; border-radius: 50%; background: #64748b; margin-left: 4px; }
-.dot--easy { background: #4ade80; }
-.dot--medium { background: #fbbf24; }
-.dot--hard { background: #f87171; }
-
-.item-menu-btn { color: #64748b !important; }
-.action-menu { background: #111827 !important; border: 1px solid #334155; }
-.action-menu ::v-deep .v-list-item__title { color: #e2e8f0; font-size: 13.5px; }
+.entered-meta { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: #94A3B8; font-size: 12px; }
+.answer-tag { padding: 1px 8px; border-radius: 999px; background: rgba(52, 211, 153, 0.12); color: #34D399; font-weight: 600; }
+.difficulty-dot { width: 7px; height: 7px; border-radius: 50%; background: #64748B; margin-left: 4px; }
+.dot--easy { background: #34D399; }
+.dot--medium { background: #FBBF24; }
+.dot--hard { background: #F87171; }
+.item-menu-btn { color: #64748B !important; }
+.action-menu { background: #0F1729 !important; border: 1px solid rgba(148, 163, 184, 0.16); }
 
 .entered-empty {
-  padding: 26px 20px;
-  border-top: 1px solid #1f2937;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 20px;
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
   text-align: center;
-  color: #64748b;
+  color: #64748B;
   font-size: 13px;
 }
-.sidebar-actions { padding: 16px; border-top: 1px solid #1f2937; }
+.sidebar-actions { padding: 16px; border-top: 1px solid rgba(148, 163, 184, 0.1); }
 
-/* =========================================================
-   DIALOG
-========================================================= */
-.dialog-card {
-  background: #111827 !important;
-  border: 1px solid #1f2937 !important;
-  border-radius: 16px !important;
-}
+/* ---------- Dialog ---------- */
+.dialog-card { background: #0F1729 !important; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 14px; }
 .saved-body { text-align: center; padding: 32px 28px 16px !important; }
 .saved-icon {
   width: 72px;
@@ -2454,24 +2488,20 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(34, 197, 94, 0.12);
-  color: #4ade80;
+  background: rgba(52, 211, 153, 0.12);
+  color: #34D399;
 }
-.saved-title { color: #f8fafc; font-size: 20px; font-weight: 800; margin-top: 16px; }
-.saved-name { color: #22d3ee; font-size: 14px; font-weight: 700; margin-top: 6px; }
-.saved-message { color: #94a3b8; font-size: 13px; line-height: 1.6; margin-top: 12px; }
+.saved-icon .v-icon { color: inherit !important; }
+.saved-title { color: #F1F5F9; font-family: 'Sora', 'Poppins', sans-serif; font-size: 20px; font-weight: 700; margin-top: 16px; }
+.saved-name { color: #22D3EE; font-size: 14px; font-weight: 600; margin-top: 6px; }
+.saved-message { color: #94A3B8; font-size: 13.5px; line-height: 1.6; margin-top: 12px; }
 .dialog-footer { padding: 12px 20px 18px !important; }
 
-/* =========================================================
-   RESPONSIVE
-========================================================= */
-@media (max-width: 1263px) {
-  .sidebar { position: static; }
-}
+/* ---------- Responsive ---------- */
+@media (max-width: 1263px) { .sidebar { position: static; } }
 @media (max-width: 600px) {
-  .segment { min-width: 0; flex: 1; padding: 8px 10px; }
   .segmented { display: flex; }
+  .segment { min-width: 0; flex: 1; padding: 8px 10px; }
   .question-image-preview { min-width: 0; width: 100%; }
-  .question-preview-img { max-height: 220px; }
 }
 </style>

@@ -162,7 +162,7 @@
                   icon
                   small
                   class="icon-btn edit"
-                  aria-label="Edit notes"
+                  aria-label="Edit exam schedule"
                   v-bind="attrs"
                   v-on="on"
                   @click="editUpcomingExam(item)"
@@ -172,7 +172,7 @@
                   </v-icon>
                 </v-btn>
               </template>
-              <span>Edit notes</span>
+              <span>Edit schedule</span>
             </v-tooltip>
 
             <v-tooltip top>
@@ -250,9 +250,12 @@
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
           <div>
-            {{ isEdit ? 'Edit exam notes' : 'Schedule an exam' }}
+            {{ isEdit ? 'Edit exam schedule' : 'Schedule an exam' }}
             <div class="dialog-sub">
-              {{ isEdit ? 'Update the notes students see for this exam.' : 'Pick a registered exam, set its date and add notes.' }}
+              {{ isEdit
+                ? 'Update the exam date and notes students see for this exam.'
+                : 'Pick a registered exam, set its date and add notes.'
+              }}
             </div>
           </div>
           <v-spacer />
@@ -265,7 +268,7 @@
           <v-form ref="scheduleForm" v-model="valid">
             <!-- 1. Exam + date -->
             <section class="form-section">
-              <h3 class="section-title">
+              <h3 class="section-title mb-4">
                 Exam and date
               </h3>
 
@@ -274,68 +277,85 @@
                 dense
                 text
                 type="info"
-                class="mt-3 mb-0"
+                class="mb-4"
               >
-                The exam and date are fixed once scheduled. You can only update the notes. To change them, delete this schedule and create a new one.
+                You can update the exam date and student notes.
               </v-alert>
 
-              <v-select
+              <!-- Category (Autocomplete) -->
+              <v-autocomplete
                 v-model="form.category_id"
                 :items="categories"
                 item-text="name"
                 item-value="id"
-                label="Exam category"
+                label="Search exam category"
+                placeholder="Type category name..."
+                prepend-inner-icon="mdi-magnify"
                 outlined
                 dense
                 clearable
+                hide-details="auto"
                 :rules="[rules.required]"
                 :disabled="isEdit"
-                class="dark-field mt-4"
+                :search-input.sync="categorySearch"
+                no-data-text="No matching categories found"
+                class="dark-field mb-4"
                 @change="onCategoryChanged"
               />
 
-              <v-select
+              <!-- Government exam (Autocomplete) -->
+              <v-autocomplete
                 v-model="form.government_exam_id"
                 :items="availableExams"
                 item-text="name"
                 item-value="id"
-                label="Government exam"
-                :placeholder="form.category_id ? 'Select a registered exam' : 'Choose a category first'"
+                label="Search government exam"
+                :placeholder="form.category_id
+                  ? 'Type exam name to search...'
+                  : 'Choose a category first'"
+                prepend-inner-icon="mdi-magnify"
                 outlined
                 dense
                 clearable
                 :loading="loadingAvailableExams"
                 :disabled="!form.category_id || loadingAvailableExams || isEdit"
                 :rules="[rules.required]"
-                no-data-text="No active exams found in this category"
-                class="dark-field"
+                :search-input.sync="examSearch"
+                no-data-text="No matching government exams found"
+                hide-details="auto"
+                class="dark-field mb-4"
               >
                 <template v-slot:item="{ item }">
-                  <div>
-                    <div class="font-weight-medium">
+                  <div class="py-1">
+                    <div class="font-weight-medium text-white">
                       {{ item.name }}
                     </div>
-                    <small class="menu-sub">
+                    <small class="grey--text">
                       {{ item.slug }}
                     </small>
                   </div>
                 </template>
-              </v-select>
+
+                <template v-slot:selection="{ item }">
+                  <span class="text-white">{{ item.name }}</span>
+                </template>
+              </v-autocomplete>
 
               <v-alert
                 v-if="form.category_id && !availableExams.length && !loadingAvailableExams && !isEdit"
                 type="info"
                 dense
                 text
+                class="mb-4"
               >
                 No active government exams are registered under this category.
                 Register an exam under Government Exams first.
               </v-alert>
 
+              <!-- Exam date (Menu) -->
               <v-menu
                 v-model="dateMenu"
                 :close-on-content-click="false"
-                :disabled="isEdit"
                 transition="scale-transition"
                 offset-y
                 min-width="auto"
@@ -349,7 +369,6 @@
                     dense
                     readonly
                     clearable
-                    :disabled="isEdit"
                     :rules="[rules.required]"
                     class="dark-field"
                     v-bind="attrs"
@@ -367,12 +386,14 @@
               </v-menu>
             </section>
 
+            <v-divider class="my-6" style="border-color: rgba(255,255,255,0.1);" />
+
             <!-- 2. Notes -->
             <section class="form-section">
               <h3 class="section-title">
                 Notes for students
               </h3>
-              <p class="section-hint">
+              <p class="section-hint mb-4">
                 Optional. Add anything useful, such as the application deadline or where to find the syllabus.
               </p>
 
@@ -381,7 +402,7 @@
                 background-color="transparent"
                 color="#22D3EE"
                 grow
-                class="lang-tabs mb-4"
+                class="lang-tabs mb-2"
               >
                 <v-tab v-for="loc in languages" :key="loc.code" class="lang-tab">
                   {{ loc.label }}
@@ -409,7 +430,7 @@
                     auto-grow
                     counter="2000"
                     maxlength="2000"
-                    class="dark-field mt-1"
+                    class="dark-field"
                   />
                 </v-tab-item>
 
@@ -425,7 +446,7 @@
                     auto-grow
                     counter="2000"
                     maxlength="2000"
-                    class="dark-field mt-1"
+                    class="dark-field"
                   />
                 </v-tab-item>
 
@@ -441,7 +462,7 @@
                     auto-grow
                     counter="2000"
                     maxlength="2000"
-                    class="dark-field mt-1"
+                    class="dark-field"
                   />
                 </v-tab-item>
               </v-tabs-items>
@@ -462,7 +483,7 @@
             :disabled="saving || loadingAvailableExams"
             @click="saveUpcomingExam"
           >
-            {{ isEdit ? 'Save notes' : 'Save schedule' }}
+            {{ isEdit ? 'Update schedule' : 'Save schedule' }}
           </v-btn>
         </v-card-actions>
       </v-card>
@@ -537,6 +558,8 @@ export default {
       isEdit: false,
       valid: false,
       search: '',
+      categorySearch: '',
+      examSearch: '',
       noteTab: 0,
 
       languages: [
@@ -760,7 +783,10 @@ export default {
     // Category Changed
     async onCategoryChanged (categoryId) {
       this.form.government_exam_id = null
+
       this.availableExams = []
+
+      this.examSearch = ''
 
       if (categoryId) {
         await this.loadAvailableExams(categoryId)
@@ -952,6 +978,9 @@ export default {
       this.availableExams = []
       this.isEdit = false
 
+      this.categorySearch = ''
+      this.examSearch = ''
+
       if (this.$refs.scheduleForm) {
         this.$refs.scheduleForm.resetValidation()
       }
@@ -984,6 +1013,15 @@ export default {
           if (!this.form.id) {
             throw new Error('Missing upcoming exam ID')
           }
+
+          // Validate exam date
+          if (!this.form.exam_date) {
+            this.notify('Please select the exam date', 'error')
+            return
+          }
+
+          // Include updated exam date
+          payload.exam_date = this.form.exam_date
 
           await this.$axios.put(
             `/admin/upcoming-exams/${this.form.id}`,

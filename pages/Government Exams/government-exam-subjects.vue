@@ -142,13 +142,27 @@
           </div>
         </template>
 
-        <template #item.exam="{ item }">
-          <div class="cell-name">
-            {{ item.exam ? item.exam.name : 'Unknown exam' }}
+        <!-- Multiple Exams Assigned -->
+        <template #item.exams="{ item }">
+          <div v-if="item.exams && item.exams.length" class="exam-list">
+            <div
+              v-for="exam in item.exams"
+              :key="exam.id"
+              class="exam-item"
+            >
+              <div class="cell-name">
+                {{ exam.name }}
+              </div>
+
+              <div v-if="exam.category" class="cell-sub">
+                {{ exam.category.name }}
+              </div>
+            </div>
           </div>
-          <div v-if="item.exam && item.exam.category" class="cell-sub">
-            {{ item.exam.category.name }}
-          </div>
+
+          <span v-else class="muted">
+            No exams assigned
+          </span>
         </template>
 
         <template #item.questions_count="{ item }">
@@ -261,23 +275,128 @@
 
         <v-card-text class="dialog-body">
           <v-form ref="subjectForm">
-            <!-- 1. Exam -->
+            <!-- 1. Exams -->
             <section class="form-section">
               <h3 class="section-title">
-                Which exam is this for?
+                Which exams is this for?
               </h3>
+              <p class="section-hint">
+                Choose one or more government exams. This subject will appear under each of them.
+              </p>
 
-              <v-select
-                v-model="form.government_exam_id"
-                :items="exams"
-                item-text="name"
-                item-value="id"
-                label="Government exam"
+              <!-- Field that opens the picker -->
+              <v-text-field
+                :value="selectedSummary"
+                label="Assign Government Exams"
+                placeholder="Select Government Exams"
+                readonly
                 outlined
                 dense
-                class="dark-field mt-3"
-                :rules="[v => !!v || 'Please select a Government Exam']"
+                class="dark-field exam-trigger"
+                :append-icon="examMenu ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                :error="examError"
+                :error-messages="examError ? ['Please select at least one Government Exam'] : []"
+                @click="toggleExamPanel"
               />
+
+              <!-- Picker (opens inline, so it can never overflow the dialog) -->
+              <v-expand-transition>
+                <div v-show="examMenu" class="exam-panel">
+                  <v-text-field
+                    ref="examSearchInput"
+                    v-model="examSearch"
+                    placeholder="Search exams..."
+                    prepend-inner-icon="mdi-magnify"
+                    outlined
+                    dense
+                    clearable
+                    hide-details
+                    class="dark-field"
+                  />
+
+                  <div class="exam-panel-tools">
+                    <span class="exam-panel-count">
+                      {{ filteredExams.length }} {{ filteredExams.length === 1 ? 'exam' : 'exams' }}
+                    </span>
+                    <span>
+                      <v-btn
+                        text
+                        x-small
+                        class="tool-btn"
+                        :disabled="!filteredExams.length"
+                        @click="selectAllFilteredExams"
+                      >
+                        Select all
+                      </v-btn>
+                      <v-btn
+                        text
+                        x-small
+                        class="tool-btn"
+                        :disabled="!tempExamIds.length"
+                        @click="clearTempExams"
+                      >
+                        Clear
+                      </v-btn>
+                    </span>
+                  </div>
+
+                  <div class="checkbox-list-container">
+                    <div
+                      v-for="exam in filteredExams"
+                      :key="exam.id"
+                      class="exam-row"
+                      :class="{ 'exam-row--selected': tempExamIds.includes(Number(exam.id)) }"
+                    >
+                      <v-checkbox
+                        v-model="tempExamIds"
+                        :value="Number(exam.id)"
+                        :label="exam.name"
+                        dense
+                        hide-details
+                        class="exam-checkbox"
+                        color="#22D3EE"
+                      />
+                    </div>
+
+                    <div v-if="filteredExams.length === 0" class="exam-empty">
+                      <v-icon size="30" color="#475569">
+                        mdi-file-search-outline
+                      </v-icon>
+                      <div class="mt-2">
+                        No exams found
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="exam-panel-footer">
+                    <span class="exam-panel-count">
+                      {{ tempExamIds.length }} selected
+                    </span>
+                    <span>
+                      <v-btn text small class="cancel-btn" @click="cancelExamSelection">
+                        Cancel
+                      </v-btn>
+                      <v-btn small class="save-btn" @click="confirmExamSelection">
+                        Done
+                      </v-btn>
+                    </span>
+                  </div>
+                </div>
+              </v-expand-transition>
+
+              <!-- Selected exams -->
+              <div v-if="selectedExams.length" class="selected-exams">
+                <v-chip
+                  v-for="exam in selectedExams"
+                  :key="exam.id"
+                  small
+                  close
+                  class="exam-chip"
+                  @click:close="removeExam(exam.id)"
+                >
+                  {{ exam.name }}
+                </v-chip>
+              </div>
             </section>
 
             <!-- 2. Names -->
@@ -516,23 +635,20 @@ export default {
       filterExamId: null,
       search: '',
 
+      // === EXAM PICKER (inline, searchable, multi-select) ===
+      examMenu: false, // true while the picker panel is open
+      examSearch: '',
+      tempExamIds: [],
+      examSubmitAttempted: false, // show the "select an exam" error only after a save attempt
+
       form: {
         id: null,
-        government_exam_id: null,
+        government_exam_ids: [],
 
         translations: {
-          en: {
-            name: '',
-            description: ''
-          },
-          si: {
-            name: '',
-            description: ''
-          },
-          ta: {
-            name: '',
-            description: ''
-          }
+          en: { name: '', description: '' },
+          si: { name: '', description: '' },
+          ta: { name: '', description: '' }
         },
 
         sort_order: 0,
@@ -544,7 +660,7 @@ export default {
 
       headers: [
         { text: 'Subject', value: 'name' },
-        { text: 'Government exam', value: 'exam', sortable: false },
+        { text: 'Government exams', value: 'exams', sortable: false },
         { text: 'Questions', value: 'questions_count' },
         { text: 'Order', value: 'sort_order' },
         { text: 'Status', value: 'is_active' },
@@ -566,6 +682,43 @@ export default {
         { label: 'Active', value: active, icon: 'mdi-check-circle-outline', cls: 'green' },
         { label: 'Questions in these subjects', value: questions, icon: 'mdi-help-circle-outline', cls: 'violet' }
       ]
+    },
+
+    filteredExams () {
+      const search = (this.examSearch || '').toLowerCase()
+      return this.exams.filter(exam =>
+        (exam.name || '').toLowerCase().includes(search)
+      )
+    },
+
+    selectedExamNames () {
+      if (!this.form.government_exam_ids || this.form.government_exam_ids.length === 0) {
+        return ''
+      }
+      return this.exams
+        .filter(exam =>
+          this.form.government_exam_ids.includes(Number(exam.id))
+        )
+        .map(exam => exam.name)
+        .join(', ')
+    },
+
+    // The exams currently assigned to the subject (shown as chips)
+    selectedExams () {
+      const ids = this.form.government_exam_ids || []
+      return this.exams.filter(exam => ids.includes(Number(exam.id)))
+    },
+
+    // Short text shown inside the picker field
+    selectedSummary () {
+      const count = (this.form.government_exam_ids || []).length
+      if (!count) { return '' }
+      if (count === 1 && this.selectedExams.length === 1) { return this.selectedExams[0].name }
+      return `${count} exams selected`
+    },
+
+    examError () {
+      return this.examSubmitAttempted && (this.form.government_exam_ids || []).length === 0
     }
   },
 
@@ -593,14 +746,8 @@ export default {
       const translation = (subject.translations || []).find(
         item => item.locale === locale
       )
-
-      if (!translation) {
-        return false
-      }
-
-      return Boolean(
-        translation.name && translation.name.trim()
-      )
+      if (!translation) { return false }
+      return Boolean(translation.name && translation.name.trim())
     },
 
     onSearchCleared () {
@@ -618,15 +765,9 @@ export default {
 
     async loadExams () {
       try {
-        const response = await this.$axios.get(
-          '/admin/government-exams'
-        )
-
+        const response = await this.$axios.get('/admin/government-exams')
         const result = response.data.data
-
-        this.exams = Array.isArray(result)
-          ? result
-          : (result && result.data) || []
+        this.exams = Array.isArray(result) ? result : (result && result.data) || []
       } catch (error) {
         console.error('Failed to load Government Exams:', error)
         this.notify('error', 'Failed to load Government Exams')
@@ -636,27 +777,15 @@ export default {
     async loadSubjects () {
       try {
         this.loading = true
-
         const params = {}
 
-        if (this.filterExamId) {
-          params.government_exam_id = this.filterExamId
-        }
+        if (this.filterExamId) { params.government_exam_id = this.filterExamId }
+        if (this.search) { params.search = this.search }
 
-        if (this.search) {
-          params.search = this.search
-        }
-
-        const response = await this.$axios.get(
-          '/admin/government-exam-subjects',
-          { params }
-        )
-
+        const response = await this.$axios.get('/admin/government-exam-subjects', { params })
         const result = response.data.data
 
-        this.subjects = Array.isArray(result)
-          ? result
-          : (result && result.data) || []
+        this.subjects = Array.isArray(result) ? result : (result && result.data) || []
       } catch (error) {
         console.error('Failed to load subjects:', error)
         this.notify('error', 'Failed to load Government Exam Subjects')
@@ -670,14 +799,62 @@ export default {
         URL.revokeObjectURL(this.form.icon_preview)
         this.form.icon_preview = null
       }
-
       if (!file) {
         this.form.icon_file = null
         return
       }
-
       this.form.icon_file = file
       this.form.icon_preview = URL.createObjectURL(file)
+    },
+
+    /* ---------------------- Exam picker ---------------------- */
+
+    toggleExamPanel () {
+      if (this.examMenu) {
+        this.cancelExamSelection()
+        return
+      }
+
+      // Start from the exams already assigned
+      this.tempExamIds = [...(this.form.government_exam_ids || [])]
+      this.examSearch = ''
+      this.examMenu = true
+
+      this.$nextTick(() => {
+        const input = this.$refs.examSearchInput
+        if (input && typeof input.focus === 'function') { input.focus() }
+      })
+    },
+
+    confirmExamSelection () {
+      this.form.government_exam_ids = [...this.tempExamIds]
+      this.examMenu = false
+      this.examSearch = ''
+    },
+
+    // Close the picker and discard changes made inside it
+    cancelExamSelection () {
+      this.tempExamIds = [...(this.form.government_exam_ids || [])]
+      this.examMenu = false
+      this.examSearch = ''
+    },
+
+    // Select every exam that matches the current search
+    selectAllFilteredExams () {
+      const ids = new Set(this.tempExamIds)
+      this.filteredExams.forEach(exam => ids.add(Number(exam.id)))
+      this.tempExamIds = [...ids]
+    },
+
+    clearTempExams () {
+      this.tempExamIds = []
+    },
+
+    // Remove one exam using the × on its chip
+    removeExam (examId) {
+      this.form.government_exam_ids = (this.form.government_exam_ids || [])
+        .filter(id => Number(id) !== Number(examId))
+      this.tempExamIds = [...this.form.government_exam_ids]
     },
 
     resetForm () {
@@ -686,26 +863,20 @@ export default {
       }
 
       this.languageTab = 0
+      this.examMenu = false
+      this.examSearch = ''
+      this.examSubmitAttempted = false
+
+      this.tempExamIds = this.filterExamId ? [Number(this.filterExamId)] : []
 
       this.form = {
         id: null,
-        government_exam_id: this.filterExamId || null,
-
+        government_exam_ids: [...this.tempExamIds],
         translations: {
-          en: {
-            name: '',
-            description: ''
-          },
-          si: {
-            name: '',
-            description: ''
-          },
-          ta: {
-            name: '',
-            description: ''
-          }
+          en: { name: '', description: '' },
+          si: { name: '', description: '' },
+          ta: { name: '', description: '' }
         },
-
         sort_order: 0,
         is_active: true,
         icon_file: null,
@@ -727,25 +898,18 @@ export default {
     editSubject (subject) {
       this.isEdit = true
       this.languageTab = 0
+      this.examMenu = false
+      this.examSearch = ''
+      this.examSubmitAttempted = false
 
       const translations = {
-        en: {
-          name: subject.name || '',
-          description: subject.description || ''
-        },
-        si: {
-          name: '',
-          description: ''
-        },
-        ta: {
-          name: '',
-          description: ''
-        }
+        en: { name: subject.name || '', description: subject.description || '' },
+        si: { name: '', description: '' },
+        ta: { name: '', description: '' }
       }
 
       ;(subject.translations || []).forEach((translation) => {
         const locale = translation.locale
-
         if (translations[locale]) {
           translations[locale] = {
             name: translation.name || '',
@@ -754,12 +918,13 @@ export default {
         }
       })
 
+      const assignedExamIds = (subject.exams || []).map(exam => Number(exam.id))
+      this.tempExamIds = [...assignedExamIds]
+
       this.form = {
         id: subject.id,
-        government_exam_id: subject.government_exam_id,
-
+        government_exam_ids: [...assignedExamIds],
         translations,
-
         sort_order: subject.sort_order || 0,
         is_active: Boolean(subject.is_active),
         icon_file: null,
@@ -780,14 +945,18 @@ export default {
       if (this.form.icon_preview) {
         URL.revokeObjectURL(this.form.icon_preview)
       }
-
       this.dialog = false
       this.resetForm()
     },
 
     async saveSubject () {
-      if (!this.$refs.subjectForm.validate()) {
-        // The required English name is on the first tab: show it.
+      // Form rules cover the English name; the exam picker is checked separately
+      const formValid = this.$refs.subjectForm.validate()
+      const examsValid = (this.form.government_exam_ids || []).length > 0
+
+      this.examSubmitAttempted = true
+
+      if (!formValid || !examsValid) {
         const enName = this.form.translations.en.name
         if (!enName || !enName.trim()) {
           this.languageTab = 0
@@ -797,67 +966,26 @@ export default {
 
       try {
         this.saving = true
-
         const formData = new FormData()
 
-        formData.append(
-          'government_exam_id',
-          this.form.government_exam_id
-        )
+        this.form.government_exam_ids.forEach((examId) => {
+          formData.append('government_exam_ids[]', examId)
+        })
 
-        // English fallback fields
-        formData.append(
-          'name',
-          this.form.translations.en.name.trim()
-        )
+        formData.append('name', this.form.translations.en.name.trim())
+        formData.append('description', this.form.translations.en.description || '')
 
-        formData.append(
-          'description',
-          this.form.translations.en.description || ''
-        )
+        formData.append('translations[en][name]', this.form.translations.en.name.trim())
+        formData.append('translations[en][description]', this.form.translations.en.description || '')
 
-        // English translation
-        formData.append(
-          'translations[en][name]',
-          this.form.translations.en.name.trim()
-        )
+        formData.append('translations[si][name]', this.form.translations.si.name.trim())
+        formData.append('translations[si][description]', this.form.translations.si.description || '')
 
-        formData.append(
-          'translations[en][description]',
-          this.form.translations.en.description || ''
-        )
+        formData.append('translations[ta][name]', this.form.translations.ta.name.trim())
+        formData.append('translations[ta][description]', this.form.translations.ta.description || '')
 
-        // Sinhala translation
-        formData.append(
-          'translations[si][name]',
-          this.form.translations.si.name.trim()
-        )
-
-        formData.append(
-          'translations[si][description]',
-          this.form.translations.si.description || ''
-        )
-
-        // Tamil translation
-        formData.append(
-          'translations[ta][name]',
-          this.form.translations.ta.name.trim()
-        )
-
-        formData.append(
-          'translations[ta][description]',
-          this.form.translations.ta.description || ''
-        )
-
-        formData.append(
-          'sort_order',
-          Number(this.form.sort_order) || 0
-        )
-
-        formData.append(
-          'is_active',
-          this.form.is_active ? '1' : '0'
-        )
+        formData.append('sort_order', Number(this.form.sort_order) || 0)
+        formData.append('is_active', this.form.is_active ? '1' : '0')
 
         if (this.form.icon_file) {
           formData.append('icon', this.form.icon_file)
@@ -867,44 +995,25 @@ export default {
 
         if (this.isEdit) {
           formData.append('_method', 'PUT')
-
-          response = await this.$axios.post(
-            `/admin/government-exam-subjects/${this.form.id}`,
-            formData
-          )
+          response = await this.$axios.post(`/admin/government-exam-subjects/${this.form.id}`, formData)
         } else {
-          response = await this.$axios.post(
-            '/admin/government-exam-subjects',
-            formData
-          )
+          response = await this.$axios.post('/admin/government-exam-subjects', formData)
         }
 
-        this.notify(
-          'success',
-          response.data.message || 'Subject saved successfully'
-        )
-
+        this.notify('success', response.data.message || 'Subject saved successfully')
         this.closeDialog()
-
         await this.loadSubjects()
       } catch (error) {
-        console.error(
-          'Failed to save subject:',
-          error.response || error
-        )
-
+        console.error('Failed to save subject:', error.response || error)
         const data = error.response && error.response.data
-
         let message = (data && data.message) || 'Failed to save subject'
 
         if (data && data.errors) {
           const firstField = Object.keys(data.errors)[0]
-
           if (firstField && data.errors[firstField].length) {
             message = data.errors[firstField][0]
           }
         }
-
         this.notify('error', message)
       } finally {
         this.saving = false
@@ -918,36 +1027,19 @@ export default {
 
     async confirmDelete () {
       const subject = this.selectedSubject
-
-      if (!subject) {
-        return
-      }
+      if (!subject) { return }
 
       try {
         this.deleting = true
+        const response = await this.$axios.delete(`/admin/government-exam-subjects/${subject.id}`)
 
-        const response = await this.$axios.delete(
-          `/admin/government-exam-subjects/${subject.id}`
-        )
-
-        this.notify(
-          'success',
-          response.data.message || 'Subject deleted successfully'
-        )
-
+        this.notify('success', response.data.message || 'Subject deleted successfully')
         this.deleteDialog = false
         this.selectedSubject = null
-
         await this.loadSubjects()
       } catch (error) {
         console.error('Failed to delete subject:', error.response || error)
-
-        const message =
-          (error.response &&
-            error.response.data &&
-            error.response.data.message) ||
-          'Failed to delete subject'
-
+        const message = (error.response && error.response.data && error.response.data.message) || 'Failed to delete subject'
         this.notify('error', message)
       } finally {
         this.deleting = false
@@ -958,7 +1050,126 @@ export default {
 </script>
 
 <style scoped>
-/* ---------- Header ---------- */
+/* Table Exam list styling */
+.exam-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.exam-item {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(34, 211, 238, 0.06);
+  border-left: 2px solid #22D3EE;
+}
+
+.exam-item .cell-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #E2E8F0;
+}
+
+.exam-item .cell-sub {
+  font-size: 11px;
+  color: #94A3B8;
+}
+
+/* ========================================================= */
+/* EXAM PICKER (inline) */
+/* ========================================================= */
+.exam-trigger ::v-deep input { cursor: pointer; }
+.exam-trigger ::v-deep .v-input__slot { cursor: pointer; }
+
+.exam-panel {
+  margin: 2px 0 12px;
+  padding: 12px;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.exam-panel-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 2px 4px;
+}
+
+.exam-panel-count { color: #94A3B8; font-size: 12px; font-weight: 600; }
+
+.tool-btn {
+  color: #22D3EE !important;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+.checkbox-list-container {
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 4px;
+  color-scheme: dark;
+}
+
+.checkbox-list-container::-webkit-scrollbar { width: 6px; }
+.checkbox-list-container::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 4px;
+}
+.checkbox-list-container::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.4);
+  border-radius: 4px;
+}
+.checkbox-list-container::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.6); }
+
+.exam-row {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.exam-row:hover { background: rgba(255, 255, 255, 0.04); }
+.exam-row--selected {
+  background: rgba(34, 211, 238, 0.08);
+  border-color: rgba(34, 211, 238, 0.25);
+}
+
+.exam-checkbox { margin: 0 !important; padding: 0 !important; }
+.exam-checkbox ::v-deep .v-input__slot { width: 100%; padding: 8px 10px; margin: 0; cursor: pointer; }
+.exam-checkbox ::v-deep .v-label { color: #E2E8F0 !important; font-size: 14px; }
+.exam-checkbox ::v-deep .v-icon { color: #64748B !important; }
+.exam-checkbox.v-input--is-label-active ::v-deep .v-icon { color: #22D3EE !important; }
+
+.exam-empty {
+  text-align: center;
+  padding: 24px 12px;
+  color: #64748B;
+  font-size: 13.5px;
+}
+
+.exam-panel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.selected-exams { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.exam-chip {
+  max-width: 100%;
+  background: rgba(34, 211, 238, 0.12) !important;
+  color: #22D3EE !important;
+  font-weight: 600;
+}
+.exam-chip ::v-deep .v-chip__content { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exam-chip ::v-deep .v-icon { color: #22D3EE !important; }
+
+/* ========================================================= */
+/* GENERAL LAYOUT & UTILS */
+/* ========================================================= */
 .page-head {
   display: flex;
   align-items: flex-start;
@@ -982,7 +1193,7 @@ export default {
 }
 .muted { color: #64748B; font-size: 13px; }
 
-/* ---------- Buttons ---------- */
+/* Buttons */
 .create-btn {
   background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
   color: #0B1120 !important;
@@ -1017,9 +1228,8 @@ export default {
 .icon-btn.edit   { color: #FBBF24 !important; }
 .icon-btn.delete { color: #F87171 !important; }
 .icon-btn:hover  { background: rgba(255, 255, 255, 0.06); }
-.icon-btn:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
 
-/* ---------- Stats ---------- */
+/* Stats */
 .stat-card {
   display: flex;
   align-items: center;
@@ -1050,7 +1260,7 @@ export default {
 }
 .stat-label { color: #94A3B8; font-size: 12.5px; margin-top: 2px; }
 
-/* ---------- Panel / toolbar ---------- */
+/* Panel / toolbar */
 .panel-card {
   background: rgba(17, 25, 45, 0.72) !important;
   border: 1px solid rgba(148, 163, 184, 0.14);
@@ -1082,7 +1292,7 @@ export default {
 .exam-field { flex: 0 1 250px; min-width: 200px; }
 .search-field { flex: 0 1 280px; min-width: 200px; }
 
-/* ---------- Fields ---------- */
+/* Fields */
 .dark-field ::v-deep .v-input__control .v-input__slot {
   background: rgba(255, 255, 255, 0.03) !important;
   border-radius: 8px;
@@ -1094,13 +1304,14 @@ export default {
 .dark-field ::v-deep .v-label { color: #94A3B8 !important; }
 .dark-field.v-input--is-focused ::v-deep fieldset { border-color: #22D3EE !important; }
 .dark-field ::v-deep .v-icon { color: #64748B !important; }
+.dark-field.error--text ::v-deep fieldset { border-color: #F87171 !important; }
 
 ::v-deep .v-menu__content .v-list { background: #0F1729 !important; }
 ::v-deep .v-menu__content .v-list-item__title { color: #E2E8F0 !important; }
 ::v-deep .v-menu__content .v-list-item--active { background: rgba(34, 211, 238, 0.12) !important; }
 ::v-deep .v-menu__content .v-list-item:hover { background: rgba(255, 255, 255, 0.05) !important; }
 
-/* ---------- Table ---------- */
+/* Table */
 .dark-table { background: transparent !important; }
 .dark-table ::v-deep table { background: transparent; }
 .dark-table ::v-deep th {
@@ -1211,7 +1422,7 @@ export default {
 .empty-title { color: #E2E8F0; font-weight: 600; font-size: 16px; margin-top: 10px; }
 .empty-text { color: #64748B; font-size: 13.5px; margin-top: 4px; }
 
-/* ---------- Dialogs ---------- */
+/* Dialogs */
 .dialog-card {
   background: #0F1729 !important;
   border: 1px solid rgba(148, 163, 184, 0.16);
@@ -1230,7 +1441,7 @@ export default {
   font-size: 13.5px;
   margin-top: 4px;
 }
-.dialog-body { padding: 8px 24px !important; max-height: 68vh; }
+.dialog-body { padding: 8px 24px !important; max-height: 68vh; color-scheme: dark; }
 .dialog-actions {
   border-top: 1px solid rgba(148, 163, 184, 0.1);
   padding: 12px 24px !important;
