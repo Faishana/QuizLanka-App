@@ -259,8 +259,8 @@ export default {
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.18), rgba(139, 92, 246, 0.18));
-  border: 1px solid rgba(34, 211, 238, 0.35);
+  background: var(--ql-accent-soft);
+  border: 1px solid var(--ql-border-strong);
 }
 .brand-text {
   font-weight: 700;
@@ -269,7 +269,7 @@ export default {
   font-family: 'Sora', 'Poppins', sans-serif;
 }
 .brand-text .accent {
-  background: linear-gradient(90deg, #22D3EE, #8B5CF6);
+  background: linear-gradient(90deg, var(--ql-grad-a), var(--ql-violet));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -378,6 +378,43 @@ export default {
   --ql-violet: #8B5CF6;
   --ql-pink: #F472B6;
   --ql-slate: #64748B;
+  --ql-border-strong: rgba(148, 163, 184, 0.25);
+  --ql-neutral-soft: rgba(148, 163, 184, 0.14);
+  --ql-subtle: rgba(255, 255, 255, 0.025);
+  --ql-field-bg: rgba(255, 255, 255, 0.03);
+  --ql-input-bg: rgba(15, 23, 41, 0.55);
+  --ql-on-accent: #0B1120;
+  --ql-grad-a: #22D3EE;
+  --ql-grad-b: #6366F1;
+  --ql-accent-soft-strong: rgba(34, 211, 238, 0.2);
+  --ql-green-text: #34D399;
+  --ql-amber-text: #F59E0B;
+  --ql-violet-text: #A78BFA;
+  --ql-indigo-text: #A5B4FC;
+  --ql-sky: #38BDF8;
+  --ql-green-soft: rgba(52, 211, 153, 0.14);
+  --ql-green-border: rgba(52, 211, 153, 0.4);
+  --ql-amber-soft: rgba(245, 158, 11, 0.15);
+  --ql-red-soft: rgba(248, 113, 113, 0.14);
+  --ql-violet-soft: rgba(139, 92, 246, 0.16);
+  --ql-sky-soft: rgba(56, 189, 248, 0.14);
+  --ql-indigo-soft: rgba(99, 102, 241, 0.18);
+  --ql-overlay: rgba(6, 9, 18, 0.7);
+  --ql-blue-text: #60A5FA;
+  --ql-blue-soft: rgba(59, 130, 246, 0.15);
+  --ql-accent-border: rgba(34, 211, 238, 0.4);
+  --ql-panel: #111827;
+  --ql-inset: #0F172A;
+  --ql-field-solid: #0F172A;
+  --ql-raised: #1E293B;
+  --ql-edge: #1F2937;
+  --ql-edge-strong: #334155;
+  --ql-green-faint: rgba(52, 211, 153, 0.07);
+  --ql-amber-faint: rgba(245, 158, 11, 0.08);
+  --ql-red-faint: rgba(248, 113, 113, 0.08);
+  --ql-red-border: rgba(248, 113, 113, 0.5);
+  --ql-shadow: none;
+  --ql-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.5);
 }
 
 .v-application.theme--light {
@@ -403,5 +440,42 @@ export default {
   --ql-violet: #7C3AED;
   --ql-pink: #DB2777;
   --ql-slate: #94A3B8;
+  --ql-border-strong: rgba(15, 23, 42, 0.22);
+  --ql-neutral-soft: rgba(15, 23, 42, 0.07);
+  --ql-subtle: rgba(15, 23, 42, 0.025);
+  --ql-field-bg: #FFFFFF;
+  --ql-input-bg: #FFFFFF;
+  --ql-on-accent: #FFFFFF;
+  --ql-grad-a: #0E7490;
+  --ql-grad-b: #4F46E5;
+  --ql-accent-soft-strong: rgba(14, 116, 144, 0.18);
+  --ql-green-text: #047857;
+  --ql-amber-text: #B45309;
+  --ql-violet-text: #6D28D9;
+  --ql-indigo-text: #4338CA;
+  --ql-sky: #0369A1;
+  --ql-green-soft: rgba(5, 150, 105, 0.12);
+  --ql-green-border: rgba(5, 150, 105, 0.4);
+  --ql-amber-soft: rgba(217, 119, 6, 0.14);
+  --ql-red-soft: rgba(220, 38, 38, 0.1);
+  --ql-violet-soft: rgba(124, 58, 237, 0.1);
+  --ql-sky-soft: rgba(2, 132, 199, 0.12);
+  --ql-indigo-soft: rgba(79, 70, 229, 0.1);
+  --ql-overlay: rgba(15, 23, 42, 0.45);
+  --ql-blue-text: #1D4ED8;
+  --ql-blue-soft: rgba(37, 99, 235, 0.1);
+  --ql-accent-border: rgba(14, 116, 144, 0.45);
+  --ql-panel: #FFFFFF;
+  --ql-inset: #F8FAFC;
+  --ql-field-solid: #FFFFFF;
+  --ql-raised: #E2E8F0;
+  --ql-edge: #E2E8F0;
+  --ql-edge-strong: #CBD5E1;
+  --ql-green-faint: rgba(5, 150, 105, 0.07);
+  --ql-amber-faint: rgba(217, 119, 6, 0.07);
+  --ql-red-faint: rgba(220, 38, 38, 0.06);
+  --ql-red-border: rgba(220, 38, 38, 0.45);
+  --ql-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.05);
+  --ql-shadow-modal: 0 24px 60px rgba(15, 23, 42, 0.25);
 }
 </style>

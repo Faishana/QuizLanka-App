@@ -534,14 +534,14 @@ export default {
 }
 
 .page-title {
-  color: #F1F5F9;
+  color: var(--ql-text);
   font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 700;
   font-size: 24px;
   margin: 0;
 }
 .page-subtitle {
-  color: #94A3B8;
+  color: var(--ql-muted);
   font-size: 13.5px;
   margin: 4px 0 0;
   font-family: 'Inter', 'Segoe UI', sans-serif;
@@ -556,8 +556,9 @@ export default {
 }
 
 .stat-card {
-  background: rgba(17, 25, 45, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow: var(--ql-shadow);
+  background: var(--ql-surface);
+  border: 1px solid var(--ql-border);
   border-radius: 14px;
   padding: 20px;
   display: flex;
@@ -574,15 +575,15 @@ export default {
   justify-content: center;
   flex-shrink: 0;
 }
-.stat-icon--cyan { background: rgba(34, 211, 238, 0.14); color: #22D3EE; }
-.stat-icon--green { background: rgba(52, 211, 153, 0.14); color: #34D399; }
-.stat-icon--amber { background: rgba(245, 158, 11, 0.14); color: #F59E0B; }
-.stat-icon--violet { background: rgba(139, 92, 246, 0.16); color: #A78BFA; }
+.stat-icon--cyan { background: var(--ql-accent-soft); color: var(--ql-accent); }
+.stat-icon--green { background: var(--ql-green-soft); color: var(--ql-green-text); }
+.stat-icon--amber { background: var(--ql-amber-soft); color: var(--ql-amber-text); }
+.stat-icon--violet { background: var(--ql-violet-soft); color: var(--ql-violet-text); }
 
 .stat-content { flex: 1; }
 .stat-label {
   font-size: 12.5px;
-  color: #94A3B8;
+  color: var(--ql-muted);
   margin: 0 0 4px 0;
   font-weight: 600;
   letter-spacing: 0.3px;
@@ -593,13 +594,14 @@ export default {
   font-size: 26px;
   font-weight: 700;
   margin: 0;
-  color: #F1F5F9;
+  color: var(--ql-text);
 }
 
 /* Shared panel */
 .panel {
-  background: rgba(17, 25, 45, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow: var(--ql-shadow);
+  background: var(--ql-surface);
+  border: 1px solid var(--ql-border);
   border-radius: 14px;
   padding: 20px;
 }
@@ -625,47 +627,47 @@ export default {
 .filter-group label {
   font-size: 12.5px;
   font-weight: 600;
-  color: #94A3B8;
+  color: var(--ql-muted);
   font-family: 'Inter', 'Segoe UI', sans-serif;
 }
 
 .filter-group input,
 .filter-group select {
   padding: 9px 12px;
-  border: 1px solid rgba(148, 163, 184, 0.25);
+  border: 1px solid var(--ql-border-strong);
   border-radius: 8px;
   font-size: 13.5px;
-  background: rgba(255, 255, 255, 0.03);
-  color: #F1F5F9;
+  background: var(--ql-field-bg);
+  color: var(--ql-text);
   transition: border-color 0.2s;
 }
 .filter-group select option {
-  background: #0F1729;
-  color: #F1F5F9;
+  background: var(--ql-surface-solid);
+  color: var(--ql-text);
 }
 
 .filter-group input::placeholder {
-  color: #64748B;
+  color: var(--ql-faint);
 }
 
 .filter-group input:focus,
 .filter-group select:focus {
   outline: none;
-  border-color: #22D3EE;
+  border-color: var(--ql-accent);
 }
 
 .reset-btn {
-  background: rgba(148, 163, 184, 0.08);
-  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: var(--ql-hover);
+  border: 1px solid var(--ql-border-strong);
   padding: 9px 20px;
   border-radius: 8px;
   cursor: pointer;
   font-size: 13.5px;
-  color: #CBD5E1;
+  color: var(--ql-text-2);
   transition: all 0.2s;
 }
 .reset-btn:hover {
-  background: rgba(148, 163, 184, 0.15);
+  background: var(--ql-neutral-soft);
 }
 
 /* Table */
@@ -680,12 +682,12 @@ export default {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: #F1F5F9;
+  color: var(--ql-text);
 }
 
 .record-count {
   font-size: 13px;
-  color: #64748B;
+  color: var(--ql-faint);
 }
 
 .table-responsive {
@@ -699,37 +701,37 @@ table {
 }
 
 thead {
-  background: rgba(148, 163, 184, 0.05);
+  background: var(--ql-subtle);
 }
 
 th {
   text-align: left;
   padding: 12px 16px;
   font-weight: 600;
-  color: #94A3B8;
+  color: var(--ql-muted);
   font-size: 11.5px;
   letter-spacing: 0.4px;
   text-transform: uppercase;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  border-bottom: 1px solid var(--ql-border);
 }
 
 td {
   padding: 12px 16px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.08);
-  color: #E2E8F0;
+  border-bottom: 1px solid var(--ql-row-line);
+  color: var(--ql-text-2);
 }
 
 tr:hover td {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--ql-subtle);
 }
 
 .badge {
-  background: rgba(148, 163, 184, 0.14);
+  background: var(--ql-neutral-soft);
   padding: 4px 10px;
   border-radius: 4px;
   font-size: 12px;
   font-weight: 600;
-  color: #CBD5E1;
+  color: var(--ql-text-2);
 }
 
 .student-info {
@@ -739,20 +741,20 @@ tr:hover td {
 
 .student-info strong {
   font-weight: 600;
-  color: #F1F5F9;
+  color: var(--ql-text);
 }
 
 .email {
   font-size: 12px;
-  color: #64748B;
+  color: var(--ql-faint);
 }
 
 .percentage {
   font-weight: 700;
 }
-.percentage.high { color: #34D399; }
-.percentage.medium { color: #F59E0B; }
-.percentage.low { color: #F87171; }
+.percentage.high { color: var(--ql-green-text); }
+.percentage.medium { color: var(--ql-amber-text); }
+.percentage.low { color: var(--ql-red); }
 
 .status-badge {
   padding: 4px 12px;
@@ -762,18 +764,18 @@ tr:hover td {
   display: inline-block;
 }
 .status-badge.completed {
-  background: rgba(52, 211, 153, 0.14);
-  color: #34D399;
+  background: var(--ql-green-soft);
+  color: var(--ql-green-text);
 }
 .status-badge.pending {
-  background: rgba(245, 158, 11, 0.14);
-  color: #F59E0B;
+  background: var(--ql-amber-soft);
+  color: var(--ql-amber-text);
 }
 
 .view-btn {
-  background: rgba(34, 211, 238, 0.12);
+  background: var(--ql-accent-soft);
   border: none;
-  color: #22D3EE;
+  color: var(--ql-accent);
   padding: 6px 14px;
   border-radius: 8px;
   cursor: pointer;
@@ -785,7 +787,7 @@ tr:hover td {
   transition: background 0.2s;
 }
 .view-btn:hover {
-  background: rgba(34, 211, 238, 0.22);
+  background: var(--ql-accent-soft-strong);
 }
 
 /* Loading & Empty State */
@@ -793,12 +795,12 @@ tr:hover td {
 .empty-state {
   text-align: center;
   padding: 60px 20px;
-  color: #64748B;
+  color: var(--ql-faint);
 }
 
 .spinner {
-  border: 3px solid rgba(148, 163, 184, 0.15);
-  border-top: 3px solid #22D3EE;
+  border: 3px solid var(--ql-border);
+  border-top: 3px solid var(--ql-accent);
   border-radius: 50%;
   width: 36px;
   height: 36px;
@@ -819,22 +821,22 @@ tr:hover td {
   gap: 16px;
   margin-top: 20px;
   padding-top: 16px;
-  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  border-top: 1px solid var(--ql-row-line);
 }
 
 .page-btn {
   padding: 7px 16px;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--ql-border-strong);
+  background: var(--ql-subtle);
   border-radius: 8px;
   cursor: pointer;
   font-size: 13px;
-  color: #CBD5E1;
+  color: var(--ql-text-2);
   transition: all 0.2s;
 }
 
 .page-btn:hover:not(:disabled) {
-  background: rgba(148, 163, 184, 0.1);
+  background: var(--ql-hover);
 }
 
 .page-btn:disabled {
@@ -844,7 +846,7 @@ tr:hover td {
 
 .page-info {
   font-size: 13px;
-  color: #94A3B8;
+  color: var(--ql-muted);
 }
 
 /* Modal */
@@ -854,7 +856,7 @@ tr:hover td {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(6, 9, 18, 0.7);
+  background: var(--ql-overlay);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -864,14 +866,14 @@ tr:hover td {
 }
 
 .modal-content {
-  background: #0F1729;
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: var(--ql-surface-solid);
+  border: 1px solid var(--ql-border);
   border-radius: 16px;
   max-width: 700px;
   width: 100%;
   max-height: 90vh;
   overflow-y: auto;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--ql-shadow-modal);
 }
 
 .modal-header {
@@ -879,14 +881,14 @@ tr:hover td {
   justify-content: space-between;
   align-items: center;
   padding: 20px 24px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-bottom: 1px solid var(--ql-border);
 }
 
 .modal-header h3 {
   margin: 0;
   font-size: 17px;
   font-weight: 700;
-  color: #F1F5F9;
+  color: var(--ql-text);
 }
 
 .close-btn {
@@ -895,12 +897,12 @@ tr:hover td {
   font-size: 26px;
   line-height: 1;
   cursor: pointer;
-  color: #64748B;
+  color: var(--ql-faint);
   transition: color 0.2s;
 }
 
 .close-btn:hover {
-  color: #F1F5F9;
+  color: var(--ql-text);
 }
 
 .modal-body {
@@ -926,7 +928,7 @@ tr:hover td {
 .detail-item label {
   font-size: 11px;
   font-weight: 600;
-  color: #64748B;
+  color: var(--ql-faint);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   font-family: 'Inter', 'Segoe UI', sans-serif;
@@ -936,7 +938,7 @@ tr:hover td {
   margin: 0;
   font-size: 14px;
   font-weight: 500;
-  color: #F1F5F9;
+  color: var(--ql-text);
 }
 
 /* Responsive */

@@ -72,7 +72,7 @@
         <template v-slot:item.name="{ item }">
           <div class="name-cell">
             <span class="name-tile">
-              <v-icon size="20" color="#22D3EE">mdi-shape-outline</v-icon>
+              <v-icon size="20" color="var(--ql-accent)">mdi-shape-outline</v-icon>
             </span>
             <div>
               <div class="cell-name">
@@ -143,7 +143,7 @@
 
         <template v-slot:no-data>
           <div class="empty-state">
-            <v-icon size="44" color="#475569">
+            <v-icon size="44" color="var(--ql-faint)">
               mdi-shape-outline
             </v-icon>
             <div class="empty-title">
@@ -163,7 +163,7 @@
 
         <template v-slot:no-results>
           <div class="empty-state">
-            <v-icon size="40" color="#475569">
+            <v-icon size="40" color="var(--ql-faint)">
               mdi-magnify-close
             </v-icon>
             <div class="empty-title">
@@ -520,58 +520,59 @@ export default {
   flex-wrap: wrap;
 }
 .page-title {
-  color: #F1F5F9;
+  color: var(--ql-text);
   font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 700;
   font-size: 26px;
   margin: 0;
 }
 .page-subtitle {
-  color: #94A3B8;
+  color: var(--ql-muted);
   font-size: 14px;
   line-height: 1.5;
   max-width: 580px;
   margin: 6px 0 0;
 }
-.muted { color: #64748B; font-size: 13px; }
+.muted { color: var(--ql-faint); font-size: 13px; }
 
 /* ---------- Buttons ---------- */
 .create-btn {
-  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
-  color: #0B1120 !important;
+  background: linear-gradient(90deg, var(--ql-grad-a), var(--ql-grad-b)) !important;
+  color: var(--ql-on-accent) !important;
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
   box-shadow: none !important;
 }
 .save-btn {
-  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
-  color: #0B1120 !important;
+  background: linear-gradient(90deg, var(--ql-grad-a), var(--ql-grad-b)) !important;
+  color: var(--ql-on-accent) !important;
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
 }
-.cancel-btn { color: #94A3B8 !important; text-transform: none; letter-spacing: 0; }
+.cancel-btn { color: var(--ql-muted) !important; text-transform: none; letter-spacing: 0; }
 .danger-btn {
-  background: #EF4444 !important;
+  background: var(--ql-red) !important;
   color: #fff !important;
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
 }
-.icon-btn.edit   { color: #FBBF24 !important; }
-.icon-btn.delete { color: #F87171 !important; }
-.icon-btn:hover  { background: rgba(255, 255, 255, 0.06); }
-.icon-btn:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
+.icon-btn.edit   { color: var(--ql-amber-text) !important; }
+.icon-btn.delete { color: var(--ql-red) !important; }
+.icon-btn:hover  { background: var(--ql-hover); }
+.icon-btn:focus-visible { outline: 2px solid var(--ql-accent); outline-offset: 2px; }
 
 /* ---------- Stats ---------- */
 .stat-card {
+  box-shadow: var(--ql-shadow);
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 14px 18px;
-  background: rgba(17, 25, 45, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: var(--ql-surface);
+  border: 1px solid var(--ql-border);
   border-radius: 12px;
 }
 .stat-icon {
@@ -582,23 +583,24 @@ export default {
   height: 40px;
   border-radius: 10px;
 }
-.stat-icon.blue  { background: rgba(59, 130, 246, 0.14); color: #60A5FA; }
-.stat-icon.green { background: rgba(52, 211, 153, 0.14); color: #34D399; }
-.stat-icon.red   { background: rgba(248, 113, 113, 0.14); color: #F87171; }
+.stat-icon.blue  { background: var(--ql-blue-soft); color: var(--ql-blue-text); }
+.stat-icon.green { background: var(--ql-green-soft); color: var(--ql-green-text); }
+.stat-icon.red   { background: var(--ql-red-soft); color: var(--ql-red); }
 .stat-icon .v-icon { color: inherit !important; }
 .stat-value {
-  color: #F1F5F9;
+  color: var(--ql-text);
   font-family: 'Sora', 'Poppins', sans-serif;
   font-size: 22px;
   font-weight: 700;
   line-height: 1.1;
 }
-.stat-label { color: #94A3B8; font-size: 12.5px; margin-top: 2px; }
+.stat-label { color: var(--ql-muted); font-size: 12.5px; margin-top: 2px; }
 
 /* ---------- Panel / toolbar ---------- */
 .panel-card {
-  background: rgba(17, 25, 45, 0.72) !important;
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow: var(--ql-shadow) !important;
+  background: var(--ql-surface) !important;
+  border: 1px solid var(--ql-border);
   border-radius: 14px;
   overflow: hidden;
 }
@@ -609,10 +611,10 @@ export default {
   flex-wrap: wrap;
   gap: 12px;
   padding: 14px 16px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-bottom: 1px solid var(--ql-border);
 }
 .toolbar-title {
-  color: #F1F5F9;
+  color: var(--ql-text);
   font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 600;
   font-size: 15px;
@@ -621,42 +623,42 @@ export default {
 
 /* ---------- Fields ---------- */
 .dark-field ::v-deep .v-input__control .v-input__slot {
-  background: rgba(255, 255, 255, 0.03) !important;
+  background: var(--ql-field-bg) !important;
   border-radius: 8px;
 }
-.dark-field ::v-deep fieldset { border-color: rgba(148, 163, 184, 0.25) !important; }
+.dark-field ::v-deep fieldset { border-color: var(--ql-border-strong) !important; }
 .dark-field ::v-deep input,
 .dark-field ::v-deep textarea,
-.dark-field ::v-deep .v-select__selection { color: #F1F5F9 !important; }
-.dark-field ::v-deep .v-label { color: #94A3B8 !important; }
-.dark-field.v-input--is-focused ::v-deep fieldset { border-color: #22D3EE !important; }
-.dark-field ::v-deep .v-icon { color: #64748B !important; }
+.dark-field ::v-deep .v-select__selection { color: var(--ql-text) !important; }
+.dark-field ::v-deep .v-label { color: var(--ql-muted) !important; }
+.dark-field.v-input--is-focused ::v-deep fieldset { border-color: var(--ql-accent) !important; }
+.dark-field ::v-deep .v-icon { color: var(--ql-faint) !important; }
 
 /* ---------- Table ---------- */
 .dark-table { background: transparent !important; }
 .dark-table ::v-deep table { background: transparent; }
 .dark-table ::v-deep th {
-  background: rgba(148, 163, 184, 0.05) !important;
-  color: #94A3B8 !important;
+  background: var(--ql-subtle) !important;
+  color: var(--ql-muted) !important;
   font-size: 12.5px !important;
   font-weight: 600 !important;
   height: 46px !important;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
+  border-bottom: 1px solid var(--ql-border) !important;
 }
 .dark-table ::v-deep td {
-  color: #E2E8F0 !important;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.08) !important;
+  color: var(--ql-text-2) !important;
+  border-bottom: 1px solid var(--ql-row-line) !important;
   font-size: 14px;
   padding-top: 12px !important;
   padding-bottom: 12px !important;
 }
-.dark-table ::v-deep tbody tr:hover { background: rgba(255, 255, 255, 0.03) !important; }
+.dark-table ::v-deep tbody tr:hover { background: var(--ql-field-bg) !important; }
 .dark-table ::v-deep .v-data-footer {
-  color: #94A3B8 !important;
-  border-top: 1px solid rgba(148, 163, 184, 0.12) !important;
+  color: var(--ql-muted) !important;
+  border-top: 1px solid var(--ql-border) !important;
 }
 .dark-table ::v-deep .v-data-footer .v-icon,
-.dark-table ::v-deep .v-select__selection { color: #94A3B8 !important; }
+.dark-table ::v-deep .v-select__selection { color: var(--ql-muted) !important; }
 
 .name-cell { display: flex; align-items: center; gap: 14px; min-width: 220px; }
 .name-tile {
@@ -667,12 +669,12 @@ export default {
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: rgba(34, 211, 238, 0.1);
+  background: var(--ql-accent-soft);
 }
-.cell-name { color: #F1F5F9; font-weight: 600; font-size: 14.5px; line-height: 1.3; }
-.cell-sub { color: #64748B; font-size: 12px; margin-top: 2px; }
+.cell-name { color: var(--ql-text); font-weight: 600; font-size: 14.5px; line-height: 1.3; }
+.cell-sub { color: var(--ql-faint); font-size: 12px; margin-top: 2px; }
 .desc-text {
-  color: #94A3B8;
+  color: var(--ql-muted);
   max-width: 420px;
   line-height: 1.5;
   display: -webkit-box;
@@ -691,8 +693,8 @@ export default {
   font-weight: 600;
 }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.status-pill.is-on  { background: rgba(52, 211, 153, 0.14); color: #34D399; }
-.status-pill.is-off { background: rgba(248, 113, 113, 0.14); color: #F87171; }
+.status-pill.is-on  { background: var(--ql-green-soft); color: var(--ql-green-text); }
+.status-pill.is-off { background: var(--ql-red-soft); color: var(--ql-red); }
 
 .actions-cell { display: inline-flex; gap: 2px; }
 
@@ -703,23 +705,23 @@ export default {
   padding: 44px 16px;
   text-align: center;
 }
-.empty-title { color: #E2E8F0; font-weight: 600; font-size: 16px; margin-top: 10px; }
-.empty-text { color: #64748B; font-size: 13.5px; margin-top: 4px; }
+.empty-title { color: var(--ql-text-2); font-weight: 600; font-size: 16px; margin-top: 10px; }
+.empty-text { color: var(--ql-faint); font-size: 13.5px; margin-top: 4px; }
 
 /* ---------- Dialogs ---------- */
 .dialog-card {
-  background: #0F1729 !important;
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: var(--ql-surface-solid) !important;
+  border: 1px solid var(--ql-border);
   border-radius: 14px;
 }
 .dialog-title {
-  color: #F1F5F9;
+  color: var(--ql-text);
   font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 700;
   padding: 20px 24px 8px !important;
 }
 .dialog-sub {
-  color: #94A3B8;
+  color: var(--ql-muted);
   font-family: 'Roboto', sans-serif;
   font-weight: 400;
   font-size: 13.5px;
@@ -727,7 +729,7 @@ export default {
 }
 .dialog-body { padding: 16px 24px 8px !important; }
 .dialog-actions {
-  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  border-top: 1px solid var(--ql-row-line);
   padding: 12px 24px !important;
 }
 .active-row {
@@ -736,10 +738,10 @@ export default {
   justify-content: space-between;
   gap: 16px;
   padding: 12px 14px;
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  border: 1px solid var(--ql-border);
   border-radius: 10px;
 }
-.active-title { color: #E2E8F0; font-weight: 600; font-size: 14px; }
-.delete-text { color: #CBD5E1 !important; font-size: 14.5px; }
-.delete-text strong { color: #F1F5F9; }
+.active-title { color: var(--ql-text-2); font-weight: 600; font-size: 14px; }
+.delete-text { color: var(--ql-text-2) !important; font-size: 14.5px; }
+.delete-text strong { color: var(--ql-text); }
 </style>
