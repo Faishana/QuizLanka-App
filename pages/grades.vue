@@ -148,8 +148,25 @@
         </template>
 
         <template #item.mcq_duration_minutes="{ item }">
-          <span class="metric">
-            <v-icon size="16" color="#38BDF8">mdi-clock-outline</v-icon>
+          <!-- Government Exam -->
+          <v-btn
+            v-if="item.category === 'gov'"
+            small
+            color="info"
+            class="manage-time-btn"
+            @click="manageSubjectTime(item)"
+          >
+            <v-icon left size="16">
+              mdi-clock-edit-outline
+            </v-icon>
+            Manage Time
+          </v-btn>
+
+          <!-- School Grades -->
+          <span v-else class="metric">
+            <v-icon size="16" color="#38BDF8">
+              mdi-clock-outline
+            </v-icon>
             <strong>{{ item.mcq_duration_minutes }}</strong> min
           </span>
         </template>
@@ -304,13 +321,24 @@
           </v-row>
 
           <!-- MCQ settings -->
-          <div class="form-section-title mt-6">
-            MCQ quiz settings
-          </div>
-          <div class="form-section-hint">
-            These apply to each quiz level of this grade.
-          </div>
+          <template v-if="form.category !== 'gov'">
+            <div class="form-section-title mt-6">
+              MCQ quiz settings
+            </div>
 
+            <div class="form-section-hint">
+              These apply to each quiz level of this grade.
+            </div>
+
+            <!-- Keep your existing MCQ time and question count fields here -->
+            <v-row>
+              <!-- Existing two v-text-field components -->
+            </v-row>
+          </template>
+
+          <div v-else class="form-section-hint mt-6">
+            Government Exam time limits are managed separately for each subject.
+          </div>
           <v-row>
             <v-col cols="12" sm="6">
               <v-text-field
@@ -585,7 +613,7 @@ export default {
         },
         category: '',
         sort_order: 0,
-        mcq_duration_minutes: 45,
+        mcq_duration_minutes: 0,
         mcq_question_count: 40,
         is_active: true
       }
@@ -619,8 +647,18 @@ export default {
       this.createDialog = true
     },
 
+    manageSubjectTime (grade) {
+      this.$router.push({
+        path: '/Government%20Exams/government-exam-subjects',
+        query: {
+          grade_id: grade.id
+        }
+      })
+    },
+
     async saveGrade () {
       const translations = this.form.translations
+      const isGovernmentExam = this.form.category === 'gov'
 
       if (!translations.si.name.trim()) {
         this.notify('Sinhala grade name is required', 'error')
@@ -642,22 +680,25 @@ export default {
         return
       }
 
-      if (
-        !Number.isInteger(this.form.mcq_duration_minutes) ||
-        this.form.mcq_duration_minutes < 1 ||
-        this.form.mcq_duration_minutes > 300
-      ) {
-        this.notify('MCQ time must be between 1 and 300 minutes', 'error')
-        return
-      }
+      // Validate MCQ settings only for school grades
+      if (!isGovernmentExam) {
+        if (
+          !Number.isInteger(Number(this.form.mcq_duration_minutes)) ||
+          Number(this.form.mcq_duration_minutes) < 1 ||
+          Number(this.form.mcq_duration_minutes) > 300
+        ) {
+          this.notify('MCQ time must be between 1 and 300 minutes', 'error')
+          return
+        }
 
-      if (
-        !Number.isInteger(this.form.mcq_question_count) ||
-        this.form.mcq_question_count < 1 ||
-        this.form.mcq_question_count > 200
-      ) {
-        this.notify('Question count must be between 1 and 200', 'error')
-        return
+        if (
+          !Number.isInteger(Number(this.form.mcq_question_count)) ||
+          Number(this.form.mcq_question_count) < 1 ||
+          Number(this.form.mcq_question_count) > 200
+        ) {
+          this.notify('Question count must be between 1 and 200', 'error')
+          return
+        }
       }
 
       this.saving = true
@@ -678,9 +719,13 @@ export default {
 
           category: this.form.category,
           sort_order: this.form.sort_order,
-          mcq_duration_minutes: this.form.mcq_duration_minutes,
-          mcq_question_count: this.form.mcq_question_count,
           is_active: this.form.is_active
+        }
+
+        // Add MCQ settings only for school grades
+        if (!isGovernmentExam) {
+          payload.mcq_duration_minutes = Number(this.form.mcq_duration_minutes)
+          payload.mcq_question_count = Number(this.form.mcq_question_count)
         }
 
         if (this.form.id) {
