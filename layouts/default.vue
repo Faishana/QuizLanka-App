@@ -6,13 +6,14 @@
       permanent
       class="admin-drawer"
     >
-      <div class="drawer-brand d-flex align-center px-4 py-5">
-        <div class="brand-mark-sm mr-2">
-          <v-icon size="18" style="color: var(--ql-cyan)">
-            mdi-brain
-          </v-icon>
-        </div>
-        <span class="brand-text">QuizLanka <span class="accent">AI</span></span>
+      <div class="drawer-brand d-flex align-center justify-center px-4 py-4">
+        <v-img
+          src="/logo/quizlanka-logo1.png"
+          max-width="220"
+          height="65"
+          contain
+          alt="QuizLanka AI Logo"
+        />
       </div>
 
       <v-divider class="drawer-divider" />
@@ -251,6 +252,8 @@ export default {
 
 .drawer-brand {
   background: var(--ql-appbar);
+  min-height: 100px;
+  width: 100%;
 }
 .brand-mark-sm {
   width: 32px;
