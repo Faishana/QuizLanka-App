@@ -68,7 +68,6 @@
           show-arrows
           height="44"
         >
-          <!-- FIX: Removed :href="null" so Vuetify handles tabs natively via v-model -->
           <v-tab
             v-for="(tab, index) in categoryTabs"
             :key="tab.value"
@@ -104,8 +103,6 @@
       </div>
 
       <!-- ============ TABLE ============ -->
-      <!-- FIX: Removed the `:search` and `:custom-filter` from here because the `filteredSubjects`
-           computed property already returns the fully filtered array including search text. -->
       <v-data-table
         :headers="headers"
         :items="filteredSubjects"
@@ -591,27 +588,70 @@
     </v-dialog>
 
     <!-- ============ DELETE CONFIRM ============ -->
-    <v-dialog v-model="deleteDialog" max-width="420" persistent>
+    <v-dialog v-model="deleteDialog" max-width="500" persistent>
       <v-card class="dialog-card">
         <v-card-title class="dialog-title">
-          Delete this subject?
+          <v-icon color="error" left>
+            mdi-alert-circle-outline
+          </v-icon>
+          Delete Subject Permanently?
         </v-card-title>
+
         <v-card-text class="delete-text">
-          <strong>{{ deleteTarget ? deleteTarget.name : '' }}</strong>
-          will be removed. This can’t be undone.
+          <div v-if="deleteTarget">
+            <p>
+              Are you sure you want to permanently delete
+              <strong>{{ deleteTarget.name }}</strong>?
+            </p>
+
+            <v-alert
+              type="warning"
+              dense
+              text
+              class="my-4"
+            >
+              This subject has
+              <strong>{{ deleteQuestionsCount }} questions</strong>
+              assigned to it.
+            </v-alert>
+
+            <p class="mb-2">
+              If you continue, the following data will be permanently deleted:
+            </p>
+
+            <ul class="mb-4">
+              <li>{{ deleteQuestionsCount }} questions</li>
+              <li>All associated answer options</li>
+              <li>Correct answers and explanations</li>
+              <li>Quiz and quiz-level question assignments</li>
+              <li>Student answers related to these questions</li>
+            </ul>
+
+            <p class="error--text font-weight-bold">
+              This action cannot be undone.
+            </p>
+          </div>
         </v-card-text>
+
         <v-card-actions class="dialog-actions">
           <v-spacer />
-          <v-btn text class="cancel-btn" :disabled="deleting" @click="deleteDialog = false">
-            Keep subject
+
+          <v-btn
+            text
+            class="cancel-btn"
+            :disabled="deleting"
+            @click="closeDeleteDialog"
+          >
+            Cancel
           </v-btn>
+
           <v-btn
             class="danger-btn"
             :loading="deleting"
-            :disabled="deleting"
+            :disabled="deleting || deleteCountLoading"
             @click="confirmDelete"
           >
-            Delete subject
+            Yes, Delete Everything
           </v-btn>
         </v-card-actions>
       </v-card>
@@ -631,6 +671,8 @@ export default {
       dialog: false,
       deleteDialog: false,
       deleteTarget: null,
+      deleteQuestionsCount: 0,
+      deleteCountLoading: false,
       isEdit: false,
 
       subjects: [],
@@ -763,7 +805,6 @@ export default {
       return tab ? tab.value : 'all'
     },
 
-    // FIX: This single computed property handles Tabs, Status, and Text Search together
     filteredSubjects () {
       return this.subjects.filter((s) => {
         // 1. Category Filter
@@ -1251,26 +1292,69 @@ export default {
 
     askDelete (subject) {
       this.deleteTarget = subject
+      this.deleteQuestionsCount = 0
       this.deleteDialog = true
+
+      this.loadDeleteQuestionCount(subject.id)
+    },
+
+    async loadDeleteQuestionCount (subjectId) {
+      try {
+        this.deleteCountLoading = true
+
+        const response = await this.$axios.get(
+          `/admin/subjects/${subjectId}/delete-info`
+        )
+
+        this.deleteQuestionsCount =
+          response.data.questions_count || 0
+      } catch (error) {
+        console.error('Failed to load subject delete information:', error)
+
+        this.notify(
+          'error',
+          'Failed to load subject question count. Please try again.'
+        )
+
+        this.closeDeleteDialog()
+      } finally {
+        this.deleteCountLoading = false
+      }
+    },
+
+    closeDeleteDialog () {
+      if (this.deleting) {
+        return
+      }
+
+      this.deleteDialog = false
+      this.deleteTarget = null
+      this.deleteQuestionsCount = 0
     },
 
     async confirmDelete () {
       const subject = this.deleteTarget
-      if (!subject) {
+
+      if (!subject || this.deleteCountLoading) {
         return
       }
 
       try {
         this.deleting = true
-        const response = await this.$axios.delete(`/admin/subjects/${subject.id}`)
+
+        const response = await this.$axios.delete(
+          `/admin/subjects/${subject.id}`
+        )
 
         this.notify(
           'success',
-          (response && response.data && response.data.message) || 'Subject deleted successfully'
+          response.data.message ||
+            'Subject and associated questions deleted successfully.'
         )
 
         this.deleteDialog = false
         this.deleteTarget = null
+        this.deleteQuestionsCount = 0
 
         await this.loadSubjects()
         this.subjects = [...this.subjects]
@@ -1282,7 +1366,9 @@ export default {
         })
 
         const msg =
-          (error.response && error.response.data && error.response.data.message) ||
+          (error.response &&
+            error.response.data &&
+            error.response.data.message) ||
           'Failed to delete subject'
 
         this.notify('error', msg)
