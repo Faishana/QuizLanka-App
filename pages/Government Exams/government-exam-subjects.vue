@@ -165,6 +165,15 @@
           </span>
         </template>
 
+        <!-- Duration -->
+        <template #item.duration_minutes="{ item }">
+          <span class="q-chip">
+            <v-icon size="14">mdi-clock-outline</v-icon>
+            {{ item.duration_minutes || 0 }} min
+          </span>
+        </template>
+
+        <!-- Questions count -->
         <template #item.questions_count="{ item }">
           <span class="q-chip" :class="{ zero: !item.questions_count }">
             <v-icon size="14">mdi-help-circle-outline</v-icon>
@@ -173,10 +182,12 @@
           </span>
         </template>
 
+        <!-- Sort order -->
         <template #item.sort_order="{ item }">
           <span class="order-badge">{{ item.sort_order }}</span>
         </template>
 
+        <!-- Status -->
         <template #item.is_active="{ item }">
           <span class="status-pill" :class="item.is_active ? 'is-on' : 'is-off'">
             <span class="status-dot" />
@@ -184,6 +195,7 @@
           </span>
         </template>
 
+        <!-- Actions -->
         <template #item.actions="{ item }">
           <div class="actions-cell">
             <v-tooltip top>
@@ -497,10 +509,10 @@
               </v-tabs-items>
             </section>
 
-            <!-- 3. Image, order, visibility -->
+            <!-- 3. Image, duration, order, visibility -->
             <section class="form-section">
               <h3 class="section-title">
-                Image, order and visibility
+                Image, duration, order and visibility
               </h3>
 
               <div v-if="form.icon_preview || form.existing_icon" class="image-preview mt-3">
@@ -525,6 +537,19 @@
                 clearable
                 class="dark-field mt-3"
                 @change="onSubjectImageSelected"
+              />
+
+              <v-text-field
+                v-model.number="form.duration_minutes"
+                label="Duration (minutes)"
+                type="number"
+                min="1"
+                outlined
+                dense
+                class="dark-field"
+                :rules="[
+                  v => Number(v) > 0 || 'Duration must be greater than zero'
+                ]"
               />
 
               <v-text-field
@@ -636,10 +661,10 @@ export default {
       search: '',
 
       // === EXAM PICKER (inline, searchable, multi-select) ===
-      examMenu: false, // true while the picker panel is open
+      examMenu: false,
       examSearch: '',
       tempExamIds: [],
-      examSubmitAttempted: false, // show the "select an exam" error only after a save attempt
+      examSubmitAttempted: false,
 
       form: {
         id: null,
@@ -651,6 +676,7 @@ export default {
           ta: { name: '', description: '' }
         },
 
+        duration_minutes: 90,
         sort_order: 0,
         is_active: true,
         icon_file: null,
@@ -661,6 +687,7 @@ export default {
       headers: [
         { text: 'Subject', value: 'name' },
         { text: 'Government exams', value: 'exams', sortable: false },
+        { text: 'Duration', value: 'duration_minutes' },
         { text: 'Questions', value: 'questions_count' },
         { text: 'Order', value: 'sort_order' },
         { text: 'Status', value: 'is_active' },
@@ -703,13 +730,11 @@ export default {
         .join(', ')
     },
 
-    // The exams currently assigned to the subject (shown as chips)
     selectedExams () {
       const ids = this.form.government_exam_ids || []
       return this.exams.filter(exam => ids.includes(Number(exam.id)))
     },
 
-    // Short text shown inside the picker field
     selectedSummary () {
       const count = (this.form.government_exam_ids || []).length
       if (!count) { return '' }
@@ -743,6 +768,10 @@ export default {
     },
 
     hasTranslation (subject, locale) {
+      // Root-level name counts as English translation
+      if (locale === 'en' && subject.name && subject.name.trim()) {
+        return true
+      }
       const translation = (subject.translations || []).find(
         item => item.locale === locale
       )
@@ -767,9 +796,14 @@ export default {
       try {
         const response = await this.$axios.get('/admin/government-exams')
         const result = response.data.data
-        this.exams = Array.isArray(result) ? result : (result && result.data) || []
+
+        this.exams = Array.isArray(result)
+          ? result
+          : (result && Array.isArray(result.data))
+            ? result.data
+            : []
       } catch (error) {
-        console.error('Failed to load Government Exams:', error)
+        console.error('Failed to load Government Exams:', error.response || error)
         this.notify('error', 'Failed to load Government Exams')
       }
     },
@@ -777,17 +811,31 @@ export default {
     async loadSubjects () {
       try {
         this.loading = true
+
         const params = {}
 
-        if (this.filterExamId) { params.government_exam_id = this.filterExamId }
-        if (this.search) { params.search = this.search }
+        if (this.filterExamId) {
+          params.government_exam_id = this.filterExamId
+        }
 
-        const response = await this.$axios.get('/admin/government-exam-subjects', { params })
+        if (this.search && this.search.trim()) {
+          params.search = this.search.trim()
+        }
+
+        const response = await this.$axios.get(
+          '/admin/government-exam-subjects',
+          { params }
+        )
+
         const result = response.data.data
 
-        this.subjects = Array.isArray(result) ? result : (result && result.data) || []
+        this.subjects = Array.isArray(result)
+          ? result
+          : (result && Array.isArray(result.data))
+            ? result.data
+            : []
       } catch (error) {
-        console.error('Failed to load subjects:', error)
+        console.error('Failed to load subjects:', error.response || error)
         this.notify('error', 'Failed to load Government Exam Subjects')
       } finally {
         this.loading = false
@@ -815,7 +863,6 @@ export default {
         return
       }
 
-      // Start from the exams already assigned
       this.tempExamIds = [...(this.form.government_exam_ids || [])]
       this.examSearch = ''
       this.examMenu = true
@@ -832,14 +879,12 @@ export default {
       this.examSearch = ''
     },
 
-    // Close the picker and discard changes made inside it
     cancelExamSelection () {
       this.tempExamIds = [...(this.form.government_exam_ids || [])]
       this.examMenu = false
       this.examSearch = ''
     },
 
-    // Select every exam that matches the current search
     selectAllFilteredExams () {
       const ids = new Set(this.tempExamIds)
       this.filteredExams.forEach(exam => ids.add(Number(exam.id)))
@@ -850,7 +895,6 @@ export default {
       this.tempExamIds = []
     },
 
-    // Remove one exam using the × on its chip
     removeExam (examId) {
       this.form.government_exam_ids = (this.form.government_exam_ids || [])
         .filter(id => Number(id) !== Number(examId))
@@ -877,6 +921,7 @@ export default {
           si: { name: '', description: '' },
           ta: { name: '', description: '' }
         },
+        duration_minutes: 90,
         sort_order: 0,
         is_active: true,
         icon_file: null,
@@ -902,8 +947,12 @@ export default {
       this.examSearch = ''
       this.examSubmitAttempted = false
 
+      // Build translations with root-level name as fallback for English
       const translations = {
-        en: { name: subject.name || '', description: subject.description || '' },
+        en: {
+          name: subject.name || '',
+          description: subject.description || ''
+        },
         si: { name: '', description: '' },
         ta: { name: '', description: '' }
       }
@@ -918,14 +967,23 @@ export default {
         }
       })
 
-      const assignedExamIds = (subject.exams || []).map(exam => Number(exam.id))
+      // Load assigned government exams (prefer exams array, fall back to id)
+      let assignedExamIds = []
+
+      if (Array.isArray(subject.exams) && subject.exams.length) {
+        assignedExamIds = subject.exams.map(exam => Number(exam.id))
+      } else if (subject.government_exam_id) {
+        assignedExamIds = [Number(subject.government_exam_id)]
+      }
+
       this.tempExamIds = [...assignedExamIds]
 
       this.form = {
         id: subject.id,
         government_exam_ids: [...assignedExamIds],
         translations,
-        sort_order: subject.sort_order || 0,
+        duration_minutes: Number(subject.duration_minutes) || 90,
+        sort_order: Number(subject.sort_order) || 0,
         is_active: Boolean(subject.is_active),
         icon_file: null,
         existing_icon: subject.icon || null,
@@ -950,7 +1008,6 @@ export default {
     },
 
     async saveSubject () {
-      // Form rules cover the English name; the exam picker is checked separately
       const formValid = this.$refs.subjectForm.validate()
       const examsValid = (this.form.government_exam_ids || []).length > 0
 
@@ -972,18 +1029,24 @@ export default {
           formData.append('government_exam_ids[]', examId)
         })
 
+        // Root-level name/description (English)
         formData.append('name', this.form.translations.en.name.trim())
         formData.append('description', this.form.translations.en.description || '')
 
-        formData.append('translations[en][name]', this.form.translations.en.name.trim())
-        formData.append('translations[en][description]', this.form.translations.en.description || '')
+        // Translations: only submit non-empty (English always submitted)
+        const locales = ['en', 'si', 'ta']
+        locales.forEach((locale) => {
+          const translation = this.form.translations[locale]
+          const name = (translation.name || '').trim()
+          const description = translation.description || ''
 
-        formData.append('translations[si][name]', this.form.translations.si.name.trim())
-        formData.append('translations[si][description]', this.form.translations.si.description || '')
+          if (locale === 'en' || name || description.trim()) {
+            formData.append(`translations[${locale}][name]`, name)
+            formData.append(`translations[${locale}][description]`, description)
+          }
+        })
 
-        formData.append('translations[ta][name]', this.form.translations.ta.name.trim())
-        formData.append('translations[ta][description]', this.form.translations.ta.description || '')
-
+        formData.append('duration_minutes', Number(this.form.duration_minutes) || 90)
         formData.append('sort_order', Number(this.form.sort_order) || 0)
         formData.append('is_active', this.form.is_active ? '1' : '0')
 
@@ -995,9 +1058,15 @@ export default {
 
         if (this.isEdit) {
           formData.append('_method', 'PUT')
-          response = await this.$axios.post(`/admin/government-exam-subjects/${this.form.id}`, formData)
+          response = await this.$axios.post(
+            `/admin/government-exam-subjects/${this.form.id}`,
+            formData
+          )
         } else {
-          response = await this.$axios.post('/admin/government-exam-subjects', formData)
+          response = await this.$axios.post(
+            '/admin/government-exam-subjects',
+            formData
+          )
         }
 
         this.notify('success', response.data.message || 'Subject saved successfully')
@@ -1031,7 +1100,9 @@ export default {
 
       try {
         this.deleting = true
-        const response = await this.$axios.delete(`/admin/government-exam-subjects/${subject.id}`)
+        const response = await this.$axios.delete(
+          `/admin/government-exam-subjects/${subject.id}`
+        )
 
         this.notify('success', response.data.message || 'Subject deleted successfully')
         this.deleteDialog = false
@@ -1039,7 +1110,9 @@ export default {
         await this.loadSubjects()
       } catch (error) {
         console.error('Failed to delete subject:', error.response || error)
-        const message = (error.response && error.response.data && error.response.data.message) || 'Failed to delete subject'
+        const message =
+          (error.response && error.response.data && error.response.data.message) ||
+          'Failed to delete subject'
         this.notify('error', message)
       } finally {
         this.deleting = false
