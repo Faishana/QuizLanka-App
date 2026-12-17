@@ -6,7 +6,7 @@
 </template>
 
 <script>
-import ManualQuizEntry from '~/pages/questions/quiz-entry.vue'
+import ManualQuizEntry from '~/pages/questions/manual-quiz-entry.vue'
 
 export default {
   name: 'TeacherManualQuizEntry',

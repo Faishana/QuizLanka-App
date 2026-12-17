@@ -23,7 +23,11 @@
           Manual quizzes
         </v-btn>
 
-        <v-btn outlined class="ghost-btn" @click="$router.push('/questions')">
+        <v-btn
+          outlined
+          class="ghost-btn"
+          @click="goToQuestionBank"
+        >
           <v-icon left size="18">
             mdi-arrow-left
           </v-icon>
@@ -2138,6 +2142,14 @@ export default {
         this.isTeacher
           ? '/teacher/manual-quizzes'
           : '/questions/manual-quizzes'
+      )
+    },
+
+    goToQuestionBank () {
+      this.$router.push(
+        this.isTeacher
+          ? '/teacher/questions'
+          : '/questions'
       )
     },
 

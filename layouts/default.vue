@@ -153,12 +153,12 @@ export default {
             },
             {
               title: 'Past Paper Entry',
-              to: '/questions/past-paper',
+              to: '/questions/past-paper-entry',
               icon: 'mdi-file-document-edit-outline'
             },
             {
               title: 'Manual quiz Entry',
-              to: '/questions/quiz-entry',
+              to: '/questions/manual-quiz-entry',
               icon: 'mdi-file-document-edit-outline'
             }
           ]
