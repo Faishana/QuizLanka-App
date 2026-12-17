@@ -167,20 +167,18 @@ export default {
         storage.setItem('roles', JSON.stringify(roles))
         storage.setItem('permissions', JSON.stringify(permissions))
 
-        // Role-based redirection
         if (roles.includes('admin')) {
           this.$router.push('/dashboard')
-        } else if (
-          roles.includes('teacher') &&
-          permissions.includes('manual_quiz_entry')
-        ) {
+        } else if (roles.includes('teacher')) {
           this.$router.push('/teacher/dashboard')
         } else {
           this.errorMessage = 'You do not have access to this portal.'
+
           storage.removeItem('token')
           storage.removeItem('user')
           storage.removeItem('roles')
           storage.removeItem('permissions')
+
           this.$store.commit('auth/SET_TOKEN', null)
           this.$store.commit('auth/SET_USER', null)
         }

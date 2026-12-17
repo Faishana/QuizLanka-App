@@ -166,7 +166,8 @@ export default {
         {
           title: 'QUIZZES',
           items: [
-            { title: 'Quiz History', to: '/quiz-history', icon: 'mdi-history' }
+            { title: 'Quiz History', to: '/quiz-history', icon: 'mdi-history' },
+            { title: 'Teacher Management', to: '/teacher', icon: 'mdi-account-school' }
           ]
         }
       ]
