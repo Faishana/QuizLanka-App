@@ -142,6 +142,28 @@
           </div>
         </template>
 
+        <!-- Subject Banner Image -->
+        <template #item.banner_image="{ item }">
+          <div class="table-banner-cell">
+            <v-img
+              v-if="item.banner_image"
+              :src="item.banner_image"
+              width="110"
+              height="55"
+              contain
+              class="table-banner-image"
+            />
+
+            <div v-else class="table-banner-empty">
+              <v-icon size="18" color="#64748B">
+                mdi-image-off-outline
+              </v-icon>
+
+              <span>No banner</span>
+            </div>
+          </div>
+        </template>
+
         <!-- Category -->
         <template #item.grade_category="{ item }">
           <span class="cat-chip" :class="`cat-${item.grade_category}`">
@@ -556,6 +578,135 @@
                 <span>{{ form.icon ? 'New icon' : 'Current icon' }}</span>
               </div>
 
+              <!-- Subject Banner Image -->
+              <div class="banner-upload-section">
+                <h4 class="image-field-title">
+                  Subject Banner Image
+                </h4>
+
+                <p class="section-hint">
+                  This image appears on the right side of the subject card
+                  in the student mobile app.
+                </p>
+
+                <v-file-input
+                  v-model="form.banner_image"
+                  label="Banner Image (PNG, JPG or WebP)"
+                  accept="image/png,image/jpeg,image/webp"
+                  prepend-icon=""
+                  prepend-inner-icon="mdi-image-multiple-outline"
+                  outlined
+                  dense
+                  clearable
+                  show-size
+                  class="dark-field"
+                  :rules="bannerImageRules"
+                  :disabled="saving"
+                />
+
+                <div
+                  v-if="previewBannerImage"
+                  class="banner-image-preview"
+                >
+                  <v-img
+                    :src="previewBannerImage"
+                    max-width="320"
+                    height="160"
+                    contain
+                  />
+
+                  <div class="banner-preview-label">
+                    <v-icon small color="success" class="mr-1">
+                      mdi-check-circle-outline
+                    </v-icon>
+
+                    {{ form.banner_image ? 'New banner image' : 'Current banner image' }}
+                  </div>
+                </div>
+
+                <div v-else class="banner-empty-preview">
+                  <v-icon size="36" color="#64748B">
+                    mdi-image-outline
+                  </v-icon>
+
+                  <span>No banner image selected</span>
+                </div>
+
+                <div class="banner-image-hint">
+                  Recommended: 800 × 400 px |
+                  Transparent PNG | Maximum 4 MB
+                </div>
+              </div>
+
+              <!-- Live Subject Card Preview -->
+              <div class="mobile-preview-section">
+                <h4 class="image-field-title">
+                  Mobile App Preview
+                </h4>
+
+                <p class="section-hint">
+                  Approximate subject card appearance in the student app.
+                </p>
+
+                <div
+                  class="mobile-subject-card"
+                  :style="{
+                    borderColor: safeColor(form.color)
+                  }"
+                >
+                  <!-- Left Icon -->
+                  <div
+                    class="mobile-subject-icon"
+                    :style="{ backgroundColor: safeColor(form.color) }"
+                  >
+                    <v-img
+                      v-if="previewImage"
+                      :src="previewImage"
+                      width="32"
+                      height="32"
+                      contain
+                    />
+
+                    <v-icon v-else color="white" size="25">
+                      mdi-book-open-page-variant
+                    </v-icon>
+                  </div>
+
+                  <!-- Subject Name -->
+                  <div class="mobile-subject-info">
+                    <div class="mobile-subject-name">
+                      {{
+                        form.translations.si.name ||
+                        form.translations.en.name ||
+                        'Subject Name'
+                      }}
+                    </div>
+
+                    <div class="mobile-subject-subtitle">
+                      {{ form.translations.en.name || 'Subject' }}
+                    </div>
+                  </div>
+
+                  <!-- Banner Image -->
+                  <div
+                    v-if="previewBannerImage"
+                    class="mobile-subject-banner"
+                  >
+                    <v-img
+                      :src="previewBannerImage"
+                      width="115"
+                      height="80"
+                      contain
+                    />
+                  </div>
+
+                  <!-- Arrow -->
+                  <v-icon color="#475569" size="22">
+                    mdi-chevron-right
+                  </v-icon>
+                </div>
+              </div>
+
               <v-textarea
                 v-model="form.description"
                 label="Description (optional)"
@@ -679,6 +830,22 @@ export default {
       grades: [],
       previewImage: null,
 
+      // Banner image states
+      previewBannerImage: null,
+      existingBannerImage: null,
+      bannerObjectUrl: null,
+
+      // Banner image validation
+      bannerImageRules: [
+        v => !v ||
+          ['image/png', 'image/jpeg', 'image/webp'].includes(v.type) ||
+          'Only PNG, JPG and WebP images are allowed',
+
+        v => !v ||
+          v.size <= 4 * 1024 * 1024 ||
+          'Banner image must be less than or equal to 4 MB'
+      ],
+
       // list controls (UI only)
       search: '',
       categoryFilter: 0,
@@ -724,16 +891,33 @@ export default {
         al_streams: [],
         color: '#3B82F6',
         description: '',
-        icon: null
+        icon: null,
+        banner_image: null,
+        sort_order: 0,
+        is_active: 1
       },
 
       headers: [
         { text: 'Subject', value: 'name' },
+
+        {
+          text: 'Banner',
+          value: 'banner_image',
+          sortable: false,
+          width: 150
+        },
+
         { text: 'Category', value: 'grade_category' },
         { text: 'Grades', value: 'grades', sortable: false },
         { text: 'A/L streams', value: 'al_streams', sortable: false },
         { text: 'Status', value: 'is_active' },
-        { text: 'Actions', value: 'actions', sortable: false, align: 'end' }
+
+        {
+          text: 'Actions',
+          value: 'actions',
+          sortable: false,
+          align: 'end'
+        }
       ]
     }
   },
@@ -852,6 +1036,19 @@ export default {
       }
     },
 
+    'form.banner_image' (file) {
+      // Release previous local preview URL
+      this.releaseBannerObjectUrl()
+
+      if (file instanceof File) {
+        this.bannerObjectUrl = URL.createObjectURL(file)
+        this.previewBannerImage = this.bannerObjectUrl
+      } else {
+        // Restore existing banner when file selection is cleared
+        this.previewBannerImage = this.existingBannerImage
+      }
+    },
+
     '$route.query.grade' () {
       this.loadSubjects()
     }
@@ -862,7 +1059,18 @@ export default {
     this.loadGrades()
   },
 
+  beforeDestroy () {
+    this.releaseBannerObjectUrl()
+  },
+
   methods: {
+    releaseBannerObjectUrl () {
+      if (this.bannerObjectUrl) {
+        URL.revokeObjectURL(this.bannerObjectUrl)
+        this.bannerObjectUrl = null
+      }
+    },
+
     notify (type, message) {
       try {
         if (this.$toast && typeof this.$toast[type] === 'function') {
@@ -1115,21 +1323,34 @@ export default {
     },
 
     resetForm () {
+      this.releaseBannerObjectUrl()
+
+      this.previewImage = null
+      this.previewBannerImage = null
+      this.existingBannerImage = null
+
       this.form = {
         id: null,
+
         translations: {
           si: { name: '' },
           ta: { name: '' },
           en: { name: '' }
         },
+
         grade_category: null,
         grade_ids: [],
         al_streams: [],
         color: '#3B82F6',
         description: '',
-        icon: null
+
+        icon: null,
+        banner_image: null,
+
+        sort_order: 0,
+        is_active: 1
       }
-      this.previewImage = null
+
       if (this.$refs.subjectForm) {
         this.$refs.subjectForm.resetValidation()
       }
@@ -1143,14 +1364,24 @@ export default {
 
     editSubject (subject) {
       this.isEdit = true
+
+      // Clear previous local banner preview
+      this.releaseBannerObjectUrl()
+
+      // Existing image URLs
       this.previewImage = subject.icon || null
+
+      this.existingBannerImage = subject.banner_image || null
+      this.previewBannerImage = this.existingBannerImage
 
       const gradeIds =
         Array.isArray(subject.grade_ids) && subject.grade_ids.length
-          ? subject.grade_ids
+          ? [...subject.grade_ids]
           : (subject.grades || []).map(g => g.id)
 
-      let streams = Array.isArray(subject.al_streams) ? subject.al_streams : []
+      let streams = Array.isArray(subject.al_streams)
+        ? [...subject.al_streams]
+        : []
 
       if (!streams.length && Array.isArray(subject.grades)) {
         streams = [
@@ -1166,28 +1397,47 @@ export default {
         streams = [subject.al_stream]
       }
 
-      const category = subject.grade_category || this.guessCategory(subject.grades)
+      const category =
+        subject.grade_category ||
+        this.guessCategory(subject.grades)
+
       const translations = subject.translations || {}
 
       this.form = {
         id: subject.id,
+
         translations: {
           si: {
-            name: translations.si && translations.si.name ? translations.si.name : ''
+            name: translations.si && translations.si.name
+              ? translations.si.name
+              : ''
           },
+
           ta: {
-            name: translations.ta && translations.ta.name ? translations.ta.name : ''
+            name: translations.ta && translations.ta.name
+              ? translations.ta.name
+              : ''
           },
+
           en: {
-            name: translations.en && translations.en.name ? translations.en.name : (subject.name || '')
+            name: translations.en && translations.en.name
+              ? translations.en.name
+              : (subject.name || '')
           }
         },
+
         grade_category: category,
         grade_ids: gradeIds,
         al_streams: streams,
+
         color: subject.color || '#3B82F6',
         description: subject.description || '',
-        icon: null
+
+        icon: null,
+        banner_image: null,
+
+        sort_order: subject.sort_order ?? 0,
+        is_active: subject.is_active ?? 1
       }
 
       this.dialog = true
@@ -1237,8 +1487,31 @@ export default {
           })
         }
 
+        // Upload new subject icon
         if (this.form.icon instanceof File) {
           formData.append('icon', this.form.icon)
+        }
+
+        // Upload new subject banner image
+        if (this.form.banner_image instanceof File) {
+          formData.append(
+            'banner_image',
+            this.form.banner_image
+          )
+        }
+
+        // Preserve subject sort order
+        formData.append(
+          'sort_order',
+          String(this.form.sort_order ?? 0)
+        )
+
+        // Preserve current active status when editing
+        if (this.isEdit) {
+          formData.append(
+            'is_active',
+            this.form.is_active ? '1' : '0'
+          )
         }
 
         let response
@@ -1379,6 +1652,170 @@ export default {
   }
 }
 </script>
+
+<style scoped>
+/* =========================================
+   SUBJECT BANNER IMAGE
+========================================= */
+
+.banner-upload-section {
+  margin-top: 22px;
+  margin-bottom: 22px;
+  padding: 16px;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.image-field-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #e2e8f0;
+  margin-bottom: 6px;
+}
+
+.banner-image-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  min-height: 180px;
+  background: #f1f5f9;
+  border: 1px solid #334155;
+  border-radius: 10px;
+}
+
+.banner-preview-label {
+  display: flex;
+  align-items: center;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #475569;
+}
+
+.banner-empty-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 140px;
+  gap: 8px;
+  border: 1px dashed #475569;
+  border-radius: 10px;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.banner-image-hint {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #94a3b8;
+}
+
+/* =========================================
+   TABLE BANNER
+========================================= */
+
+.table-banner-cell {
+  padding: 8px 0;
+}
+
+.table-banner-image {
+  background: #f1f5f9;
+  border-radius: 8px;
+  border: 1px solid #334155;
+}
+
+.table-banner-empty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+/* =========================================
+   MOBILE SUBJECT CARD PREVIEW
+========================================= */
+
+.mobile-preview-section {
+  margin: 20px 0;
+}
+
+.mobile-subject-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 100px;
+  padding: 12px;
+  border: 1px solid #3b82f6;
+  border-radius: 16px;
+  background: #f8fafc;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+
+.mobile-subject-icon {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+}
+
+.mobile-subject-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.mobile-subject-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+.mobile-subject-subtitle {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+.mobile-subject-banner {
+  width: 115px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 480px) {
+  .mobile-subject-card {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .mobile-subject-banner {
+    width: 75px;
+  }
+
+  .mobile-subject-name {
+    font-size: 13px;
+  }
+
+  .mobile-subject-icon {
+    width: 38px;
+    height: 38px;
+  }
+}
+</style>
 
 <style scoped>
 /* ---------- Header ---------- */

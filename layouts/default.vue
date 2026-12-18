@@ -125,7 +125,8 @@ export default {
           items: [
             { title: 'Grades', to: '/grades', icon: 'mdi-school-outline' },
             { title: 'Subjects', to: '/subjects', icon: 'mdi-book-open-page-variant-outline' },
-            { title: 'Lessons', to: '/lessons', icon: 'mdi-book-education-outline' }
+            { title: 'Lessons', to: '/lessons', icon: 'mdi-book-education-outline' },
+            { title: 'Lessons bulk upload', to: '/admin/lessons/import', icon: 'mdi-file-excel-outline' }
           ]
         },
         {
