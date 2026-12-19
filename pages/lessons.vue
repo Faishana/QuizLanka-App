@@ -575,6 +575,8 @@
 </template>
 
 <script>
+import { loadGradeSubjects } from '~/utils/gradeSubjects'
+
 export default {
   middleware: 'auth',
 
@@ -834,24 +836,12 @@ export default {
       try {
         this.subjectsLoading = true
 
-        let response
-
-        if (this.isAlGrade) {
-          response = await this.$axios.get(
-            `/admin/grades/${this.gradeId}/subjects`,
-            {
-              params: {
-                al_stream: this.alStream
-              }
-            }
-          )
-        } else {
-          response = await this.$axios.get(
-            `/admin/grades/${this.gradeId}/lesson-subjects`
-          )
+        const gradeId = this.gradeId
+        const stream = this.isAlGrade ? this.alStream : null
+        const subjects = await loadGradeSubjects(this.$axios, gradeId, stream)
+        if (gradeId === this.gradeId && stream === (this.isAlGrade ? this.alStream : null)) {
+          this.gradeSubjects = subjects
         }
-
-        this.gradeSubjects = this.getResponseData(response)
       } catch (error) {
         console.error('Failed to load grade subjects:', error)
 

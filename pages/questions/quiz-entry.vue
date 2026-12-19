@@ -765,6 +765,8 @@
 </template>
 
 <script>
+import { loadGradeSubjects } from '~/utils/gradeSubjects'
+
 const emptyQuestion = () => ({
   question_text: '',
   question_image: null,
@@ -1193,9 +1195,7 @@ export default {
     /**
      * Load subjects for a grade.
      *
-     * For A/L grades (12/13), `stream` is required and passed as
-     * `?al_stream=...` so the backend returns only subjects that
-     * belong to that stream.
+     * For grades 12 and 13, filter by the selected stream for this grade.
      *
      * A request-ID guard prevents stale responses from overriding
      * newer results when the user switches streams quickly.
@@ -1223,21 +1223,14 @@ export default {
       try {
         this.loadingSubjects = true
 
-        const response = await this.$axios.$get(
-          `/admin/subjects/grade/${gradeId}`,
-          {
-            params: this.isAlGrade
-              ? { al_stream: stream }
-              : {}
-          }
-        )
+        const subjects = await loadGradeSubjects(this.$axios, gradeId, this.isAlGrade ? stream : null)
 
         // Ignore outdated responses when the stream changes quickly.
         if (requestId !== this.subjectRequestId) {
           return
         }
 
-        this.subjects = this.extractRows(response)
+        this.subjects = subjects
 
         if (!this.loadingQuiz) {
           this.quiz.subject_id = null
