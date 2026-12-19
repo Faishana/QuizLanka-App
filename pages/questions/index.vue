@@ -12,14 +12,14 @@
       </div>
 
       <div class="head-actions">
-        <v-btn outlined class="ghost-btn" @click="$router.push('/questions/past-paper-quizes')">
+        <v-btn outlined class="ghost-btn" @click="$router.push('/questions/past-paper-questions')">
           <v-icon left size="18">
             mdi-file-document-multiple-outline
           </v-icon>
           Past papers
         </v-btn>
 
-        <v-btn class="create-btn" @click="$router.push('/questions/past-paper')">
+        <v-btn class="create-btn" @click="$router.push('/questions/past-paper-entry')">
           <v-icon left size="18">
             mdi-plus
           </v-icon>

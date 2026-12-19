@@ -26,7 +26,10 @@
           Refresh
         </v-tooltip>
 
-        <v-btn class="primary-btn" to="/questions/quiz-entry">
+        <v-btn
+          class="primary-btn"
+          :to="isTeacher ? '/teacher/manual-quiz-entry' : '/questions/quiz-entry'"
+        >
           <v-icon left size="18">
             mdi-plus
           </v-icon>
@@ -80,7 +83,10 @@
       <div class="state-subtitle">
         Create your first manual quiz to get started.
       </div>
-      <v-btn class="primary-btn mt-4" to="/questions/quiz-entry">
+      <v-btn
+        class="primary-btn mt-4"
+        :to="isTeacher ? '/teacher/manual-quiz-entry' : '/questions/quiz-entry'"
+      >
         <v-icon left size="18">
           mdi-plus
         </v-icon>
@@ -217,6 +223,7 @@
           <v-tooltip bottom>
             <template #activator="{ on }">
               <v-btn
+                v-if="canEditQuiz"
                 icon
                 small
                 class="act-edit"
@@ -518,6 +525,19 @@ export default {
   name: 'ManualQuizzesPage',
   middleware: 'auth',
 
+  layout () {
+    let user = {}
+    try {
+      user = JSON.parse(localStorage.getItem('user') || '{}')
+    } catch (e) {
+      user = {}
+    }
+
+    return user.user_category === 'Teacher'
+      ? 'teacher'
+      : 'default'
+  },
+
   data () {
     return {
       loading: false,
@@ -548,6 +568,13 @@ export default {
   computed: {
     lastPage () {
       return Math.max(1, Math.ceil(this.total / this.perPage))
+    },
+
+    isTeacher () {
+      const storeUser = this.$store.state.auth?.user
+      const localUser = this.getLocalUser()
+      const category = storeUser?.user_category || localUser?.user_category
+      return category === 'Teacher'
     },
 
     rangeText () {
@@ -583,6 +610,14 @@ export default {
   },
 
   methods: {
+    getLocalUser () {
+      try {
+        return JSON.parse(localStorage.getItem('user') || '{}')
+      } catch (e) {
+        return {}
+      }
+    },
+
     async loadQuizzes () {
       const myRequest = ++this.requestId
 
@@ -636,7 +671,9 @@ export default {
       if (!quiz || !quiz.id) { return }
 
       this.$router.push({
-        path: '/questions/quiz-entry',
+        path: this.isTeacher
+          ? '/teacher/manual-quiz-entry'
+          : '/questions/quiz-entry',
         query: { edit: quiz.id }
       })
     },
@@ -648,7 +685,9 @@ export default {
       this.viewDialog = false
 
       this.$router.push({
-        path: '/questions/quiz-entry',
+        path: this.isTeacher
+          ? '/teacher/manual-quiz-entry'
+          : '/questions/quiz-entry',
         query: { edit: quiz.id }
       })
     },
@@ -694,14 +733,6 @@ export default {
     },
 
     /* ------------------------------ Helpers ------------------------------ */
-
-    onQuestionImageError (question) {
-      console.error(
-        'Question image failed to load:',
-        question.id,
-        question.question_image
-      )
-    },
 
     questionCount (quiz) {
       return quiz.questions_count || quiz.total_questions || 0
@@ -817,8 +848,8 @@ export default {
 .question-image-wrapper {
   margin-top: 16px;
   padding: 12px;
-  background: var(--ql-field-bg);
-  border: 1px solid var(--ql-border);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(148, 163, 184, 0.15);
   border-radius: 12px;
   width: fit-content;
   max-width: 100%;
@@ -1082,7 +1113,7 @@ export default {
   font-size: 12px;
   font-weight: 800;
 }
-.question-text { color: var(--ql-text); font-size: 14.5px; line-height: 1.6; padding-top: 3px; white-space: pre-wrap; }
+.question-text { color: #f8fafc; font-size: 14.5px; line-height: 1.6; padding-top: 3px; white-space: pre-wrap; }
 
 .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 14px; }
 .quiz-option {
@@ -1109,7 +1140,7 @@ export default {
   font-weight: 800;
 }
 .quiz-option--correct .option-key { background: #4ade80; color: #052e16; }
-.option-text { flex: 1; color: var(--ql-text-2); font-size: 13px; line-height: 1.5; }
+.option-text { flex: 1; color: #cbd5e1; font-size: 13px; line-height: 1.5; }
 
 .explanation-box {
   margin-top: 14px;

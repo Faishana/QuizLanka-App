@@ -136,7 +136,6 @@ export default {
   },
 
   methods: {
-
     async login () {
       this.errorMessage = ''
 
@@ -155,28 +154,37 @@ export default {
         const token = res.data.token
         const user = res.data.user
         const roles = res.data.roles || []
+        const permissions = res.data.permissions || []
 
-        // Admin only access
-        if (!roles.includes('admin')) {
-          this.errorMessage = 'Admin access only'
-          this.loading = false
-          return
-        }
-
+        // Save authentication data
         this.$store.commit('auth/SET_TOKEN', token)
         this.$store.commit('auth/SET_USER', user)
 
-        if (this.rememberMe) {
-          localStorage.setItem('token', token)
-          localStorage.setItem('user', JSON.stringify(user))
-        } else {
-          sessionStorage.setItem('token', token)
-          sessionStorage.setItem('user', JSON.stringify(user))
-        }
+        const storage = this.rememberMe ? localStorage : sessionStorage
 
-        this.$router.push('/dashboard')
+        storage.setItem('token', token)
+        storage.setItem('user', JSON.stringify(user))
+        storage.setItem('roles', JSON.stringify(roles))
+        storage.setItem('permissions', JSON.stringify(permissions))
+
+        if (roles.includes('admin')) {
+          this.$router.push('/dashboard')
+        } else if (roles.includes('teacher')) {
+          this.$router.push('/teacher/dashboard')
+        } else {
+          this.errorMessage = 'You do not have access to this portal.'
+
+          storage.removeItem('token')
+          storage.removeItem('user')
+          storage.removeItem('roles')
+          storage.removeItem('permissions')
+
+          this.$store.commit('auth/SET_TOKEN', null)
+          this.$store.commit('auth/SET_USER', null)
+        }
       } catch (error) {
-        this.errorMessage = error.response?.data?.message || 'Login failed. Please check your credentials.'
+        this.errorMessage = error.response?.data?.message ||
+          'Login failed. Please check your credentials.'
       } finally {
         this.loading = false
       }

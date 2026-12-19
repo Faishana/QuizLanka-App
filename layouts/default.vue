@@ -125,7 +125,8 @@ export default {
           items: [
             { title: 'Grades', to: '/grades', icon: 'mdi-school-outline' },
             { title: 'Subjects', to: '/subjects', icon: 'mdi-book-open-page-variant-outline' },
-            { title: 'Lessons', to: '/lessons', icon: 'mdi-book-education-outline' }
+            { title: 'Lessons', to: '/lessons', icon: 'mdi-book-education-outline' },
+            { title: 'Lessons bulk upload', to: '/admin/lessons/import', icon: 'mdi-file-excel-outline' }
           ]
         },
         {
@@ -153,12 +154,12 @@ export default {
             },
             {
               title: 'Past Paper Entry',
-              to: '/questions/past-paper',
+              to: '/questions/past-paper-entry',
               icon: 'mdi-file-document-edit-outline'
             },
             {
               title: 'Manual quiz Entry',
-              to: '/questions/quiz-entry',
+              to: '/questions/manual-quiz-entry',
               icon: 'mdi-file-document-edit-outline'
             }
           ]
@@ -166,7 +167,8 @@ export default {
         {
           title: 'QUIZZES',
           items: [
-            { title: 'Quiz History', to: '/quiz-history', icon: 'mdi-history' }
+            { title: 'Quiz History', to: '/quiz-history', icon: 'mdi-history' },
+            { title: 'Teacher Management', to: '/teacher', icon: 'mdi-account-school' }
           ]
         }
       ]

@@ -253,7 +253,7 @@
             {{ isEdit ? 'Edit exam schedule' : 'Schedule an exam' }}
             <div class="dialog-sub">
               {{ isEdit
-                ? 'Update the exam date and notes students see for this exam.'
+                ? 'Update the exam category, government exam, exam date and notes students see.'
                 : 'Pick a registered exam, set its date and add notes.'
               }}
             </div>
@@ -279,10 +279,11 @@
                 type="info"
                 class="mb-4"
               >
-                You can update the exam date and student notes.
+                You can change the exam category, government exam, exam date and student notes.
+                Selecting a new category will require you to select a government exam from that category.
               </v-alert>
 
-              <!-- Category (Autocomplete) -->
+              <!-- Category (Autocomplete) — editable in both create & edit -->
               <v-autocomplete
                 v-model="form.category_id"
                 :items="categories"
@@ -296,14 +297,13 @@
                 clearable
                 hide-details="auto"
                 :rules="[rules.required]"
-                :disabled="isEdit"
                 :search-input.sync="categorySearch"
                 no-data-text="No matching categories found"
                 class="dark-field mb-4"
                 @change="onCategoryChanged"
               />
 
-              <!-- Government exam (Autocomplete) -->
+              <!-- Government exam (Autocomplete) — editable in both create & edit -->
               <v-autocomplete
                 v-model="form.government_exam_id"
                 :items="availableExams"
@@ -318,7 +318,7 @@
                 dense
                 clearable
                 :loading="loadingAvailableExams"
-                :disabled="!form.category_id || loadingAvailableExams || isEdit"
+                :disabled="!form.category_id || loadingAvailableExams"
                 :rules="[rules.required]"
                 :search-input.sync="examSearch"
                 no-data-text="No matching government exams found"
@@ -342,7 +342,7 @@
               </v-autocomplete>
 
               <v-alert
-                v-if="form.category_id && !availableExams.length && !loadingAvailableExams && !isEdit"
+                v-if="form.category_id && !availableExams.length && !loadingAvailableExams"
                 type="info"
                 dense
                 text
@@ -782,15 +782,21 @@ export default {
 
     // Category Changed
     async onCategoryChanged (categoryId) {
+      // Clear previously selected government exam.
       this.form.government_exam_id = null
 
+      // Clear previously loaded exams.
       this.availableExams = []
 
+      // Clear search input.
       this.examSearch = ''
 
-      if (categoryId) {
-        await this.loadAvailableExams(categoryId)
+      if (!categoryId) {
+        return
       }
+
+      // Load exams belonging to the newly selected category.
+      await this.loadAvailableExams(categoryId)
     },
 
     // Create Dialog
@@ -847,6 +853,15 @@ export default {
       // Load exams belonging to the selected category.
       if (this.form.category_id) {
         await this.loadAvailableExams(this.form.category_id)
+
+        // Ensure the currently selected exam exists in the dropdown.
+        const exists = this.availableExams.some(
+          exam => Number(exam.id) === Number(this.form.government_exam_id)
+        )
+
+        if (!exists) {
+          this.form.government_exam_id = null
+        }
       }
 
       this.dialog = true
@@ -992,10 +1007,29 @@ export default {
         return
       }
 
+      // Validate required selections
+      if (!this.form.category_id) {
+        this.notify('Please select an exam category', 'error')
+        return
+      }
+
+      if (!this.form.government_exam_id) {
+        this.notify('Please select a government exam', 'error')
+        return
+      }
+
+      if (!this.form.exam_date) {
+        this.notify('Please select the exam date', 'error')
+        return
+      }
+
       this.saving = true
 
       try {
         const payload = {
+          category_id: this.form.category_id,
+          government_exam_id: this.form.government_exam_id,
+          exam_date: this.form.exam_date,
           translations: {
             en: {
               note: this.form.translations.en.note.trim() || null
@@ -1014,15 +1048,6 @@ export default {
             throw new Error('Missing upcoming exam ID')
           }
 
-          // Validate exam date
-          if (!this.form.exam_date) {
-            this.notify('Please select the exam date', 'error')
-            return
-          }
-
-          // Include updated exam date
-          payload.exam_date = this.form.exam_date
-
           await this.$axios.put(
             `/admin/upcoming-exams/${this.form.id}`,
             payload
@@ -1030,19 +1055,6 @@ export default {
 
           this.notify('Exam schedule updated successfully')
         } else {
-          if (!this.form.government_exam_id) {
-            this.notify('Please select a government exam', 'error')
-            return
-          }
-
-          if (!this.form.exam_date) {
-            this.notify('Please select the exam date', 'error')
-            return
-          }
-
-          payload.government_exam_id = this.form.government_exam_id
-          payload.exam_date = this.form.exam_date
-
           await this.$axios.post(
             '/admin/upcoming-exams',
             payload

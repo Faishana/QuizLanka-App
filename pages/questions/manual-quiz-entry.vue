@@ -16,14 +16,18 @@
       </div>
 
       <div class="head-actions">
-        <v-btn outlined class="ghost-btn" @click="$router.push('/questions/manual-quizzes')">
+        <v-btn outlined class="ghost-btn" @click="goToQuizzes">
           <v-icon left size="18">
             mdi-file-document-edit-outline
           </v-icon>
           Manual quizzes
         </v-btn>
 
-        <v-btn outlined class="ghost-btn" @click="$router.push('/questions')">
+        <v-btn
+          outlined
+          class="ghost-btn"
+          @click="goToQuestionBank"
+        >
           <v-icon left size="18">
             mdi-arrow-left
           </v-icon>
@@ -856,6 +860,20 @@ export default {
   },
 
   computed: {
+    isTeacher () {
+      let user = this.$store.state.auth?.user
+
+      if (!user) {
+        try {
+          user = JSON.parse(localStorage.getItem('user') || '{}')
+        } catch (e) {
+          user = {}
+        }
+      }
+
+      return user?.user_category === 'Teacher'
+    },
+
     isAlGrade () {
       const grade = this.grades.find(
         g => String(g.id) === String(this.quiz.grade_id)
@@ -1127,12 +1145,12 @@ export default {
   async mounted () {
     await this.loadGrades()
 
-    const editId = this.$route.query.edit
+    const editId = Number(this.$route.query.edit)
 
-    if (editId) {
+    if (Number.isFinite(editId) && editId > 0) {
       this.editMode = true
-      this.editingQuizId = Number(editId)
-      await this.loadQuiz(this.editingQuizId)
+      this.editingQuizId = editId
+      await this.loadQuiz(editId)
     }
   },
 
@@ -1563,7 +1581,11 @@ export default {
       } catch (error) {
         console.error('Load quiz error:', error)
         this.handleApiError(error, 'Unable to load quiz.')
-        this.$router.replace('/questions/manual-quizzes')
+        this.$router.replace(
+          this.isTeacher
+            ? '/teacher/manual-quizzes'
+            : '/questions/manual-quizzes'
+        )
       } finally {
         this.loadingQuiz = false
       }
@@ -2108,11 +2130,28 @@ export default {
 
     goToQuizzes () {
       this.savedDialog = false
-      this.$router.push('/questions/manual-quizzes')
+
+      this.$router.push(
+        this.isTeacher
+          ? '/teacher/manual-quizzes'
+          : '/questions/manual-quizzes'
+      )
+    },
+
+    goToQuestionBank () {
+      this.$router.push(
+        this.isTeacher
+          ? '/teacher/questions'
+          : '/questions'
+      )
     },
 
     cancelEditMode () {
-      this.$router.push('/questions/manual-quizzes')
+      this.$router.push(
+        this.isTeacher
+          ? '/teacher/manual-quizzes'
+          : '/questions/manual-quizzes'
+      )
     },
 
     /**
