@@ -225,7 +225,9 @@
         <template v-slot:item.errors="{ item }">
           <div v-if="item.errors && item.errors.length" class="errors">
             <div v-for="(error, index) in item.errors" :key="index" class="error-line">
-              <v-icon size="15">mdi-alert-circle-outline</v-icon>
+              <v-icon size="15">
+                mdi-alert-circle-outline
+              </v-icon>
               <span>{{ error }}</span>
             </div>
           </div>
@@ -452,7 +454,9 @@
             <template v-slot:item.errors="{ item }">
               <div v-if="item.errors && item.errors.length" class="errors">
                 <div v-for="(error, index) in item.errors" :key="index" class="error-line">
-                  <v-icon size="15">mdi-alert-circle-outline</v-icon>
+                  <v-icon size="15">
+                    mdi-alert-circle-outline
+                  </v-icon>
                   <span>{{ error }}</span>
                 </div>
               </div>
