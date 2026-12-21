@@ -49,7 +49,7 @@
           <v-card-text class="text-center pa-8">
             <v-avatar
               size="110"
-              color="#22D3EE"
+              color="var(--ql-accent)"
             >
               <span class="avatar-text">
                 {{ initials }}
@@ -87,7 +87,7 @@
           <v-card-title class="panel-title">
             <v-icon
               left
-              color="#22D3EE"
+              color="var(--ql-accent)"
             >
               mdi-account-outline
             </v-icon>
@@ -131,7 +131,7 @@
           <v-card-title class="panel-title">
             <v-icon
               left
-              color="#22D3EE"
+              color="var(--ql-accent)"
             >
               mdi-lock-reset
             </v-icon>
@@ -338,7 +338,7 @@ export default {
 <style scoped>
 
 .page-title {
-  color: #F1F5F9;
+  color: var(--ql-text);
   font-size: 24px;
   font-weight: 700;
   font-family: 'Sora', 'Poppins', sans-serif;
@@ -346,14 +346,14 @@ export default {
 }
 
 .page-subtitle {
-  color: #94A3B8;
+  color: var(--ql-muted);
   margin-top: 4px;
   font-size: 13.5px;
 }
 
 .save-btn {
-  background: linear-gradient(90deg, #22D3EE, #6366F1) !important;
-  color: #0B1120 !important;
+  background: linear-gradient(90deg, var(--ql-grad-a), var(--ql-grad-b)) !important;
+  color: var(--ql-on-accent) !important;
   font-weight: 700;
   text-transform: none;
   box-shadow: none !important;
@@ -364,25 +364,26 @@ export default {
 }
 
 .change-password-btn {
-  background: rgba(34, 211, 238, 0.12) !important;
-  color: #22D3EE !important;
+  background: var(--ql-accent-soft) !important;
+  color: var(--ql-accent) !important;
   font-weight: 600;
   text-transform: none;
   box-shadow: none !important;
 }
 
 .change-password-btn:hover {
-  background: rgba(34, 211, 238, 0.18) !important;
+  background: var(--ql-accent-soft-strong) !important;
 }
 
 .panel-card {
-  background: rgba(17, 25, 45, 0.72) !important;
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow: var(--ql-shadow) !important;
+  background: var(--ql-surface) !important;
+  border: 1px solid var(--ql-border);
   border-radius: 14px;
 }
 
 .panel-title {
-  color: #F1F5F9;
+  color: var(--ql-text);
   font-family: 'Sora', 'Poppins', sans-serif;
   font-weight: 600;
   font-size: 15px;
@@ -391,12 +392,12 @@ export default {
 .profile-name {
   font-size: 22px;
   font-weight: 700;
-  color: #F1F5F9;
+  color: var(--ql-text);
   font-family: 'Sora', 'Poppins', sans-serif;
 }
 
 .profile-email {
-  color: #94A3B8;
+  color: var(--ql-muted);
   font-size: 13px;
   margin-top: 6px;
 }
@@ -404,12 +405,12 @@ export default {
 .avatar-text {
   font-size: 36px;
   font-weight: 700;
-  color: #0B1120;
+  color: var(--ql-on-accent);
 }
 
 .admin-chip {
-  background: rgba(34, 211, 238, 0.15) !important;
-  color: #22D3EE !important;
+  background: var(--ql-accent-soft) !important;
+  color: var(--ql-accent) !important;
   font-weight: 600;
 }
 
@@ -422,34 +423,34 @@ export default {
 }
 
 .dark-field ::v-deep .v-input__slot {
-  background: rgba(15, 23, 41, 0.55) !important;
+  background: var(--ql-input-bg) !important;
   border-radius: 10px;
 }
 
 .dark-field ::v-deep fieldset {
-  border-color: rgba(148, 163, 184, 0.18) !important;
+  border-color: var(--ql-border-strong) !important;
   transition: border-color .2s ease;
 }
 
 .dark-field.v-input--is-focused ::v-deep fieldset {
-  border-color: #22D3EE !important;
+  border-color: var(--ql-accent) !important;
 }
 
 .dark-field ::v-deep input {
-  color: #F8FAFC !important;
-  caret-color: #22D3EE !important;
+  color: var(--ql-text) !important;
+  caret-color: var(--ql-accent) !important;
 }
 
 .dark-field ::v-deep .v-label {
-  color: #94A3B8 !important;
+  color: var(--ql-muted) !important;
 }
 
 .dark-field ::v-deep .v-icon {
-  color: #64748B !important;
+  color: var(--ql-faint) !important;
 }
 
 .dark-field.v-input--is-focused ::v-deep .v-icon {
-  color: #22D3EE !important;
+  color: var(--ql-accent) !important;
 }
 
 /* ==========================================
@@ -462,12 +463,12 @@ export default {
 .dark-field ::v-deep textarea:-webkit-autofill,
 .dark-field ::v-deep select:-webkit-autofill {
 
-  -webkit-text-fill-color: #F8FAFC !important;
+  -webkit-text-fill-color: var(--ql-text) !important;
 
-  caret-color: #22D3EE !important;
+  caret-color: var(--ql-accent) !important;
 
-  -webkit-box-shadow: 0 0 0 1000px rgba(15, 23, 41, 0.55) inset !important;
-  box-shadow: 0 0 0 1000px rgba(15, 23, 41, 0.55) inset !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--ql-input-bg) inset !important;
+  box-shadow: 0 0 0 1000px var(--ql-input-bg) inset !important;
 
   transition: background-color 9999s ease-in-out 0s;
 }
@@ -482,7 +483,7 @@ export default {
 }
 
 .dark-field input[readonly] {
-  color: #CBD5E1 !important;
+  color: var(--ql-text-2) !important;
 }
 
 </style>
