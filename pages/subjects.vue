@@ -677,8 +677,8 @@
                     <div class="mobile-subject-name">
                       {{
                         form.translations.si.name ||
-                        form.translations.en.name ||
-                        'Subject Name'
+                          form.translations.en.name ||
+                          'Subject Name'
                       }}
                     </div>
 

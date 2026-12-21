@@ -215,6 +215,42 @@
           <span class="cell-name">{{ item.title }}</span>
         </template>
 
+        <!-- Grade: actual name + original ID -->
+        <template v-slot:item.grade="{ item }">
+          <div class="reference-cell">
+            <span class="reference-name">
+              {{ item.grade }}
+            </span>
+            <span class="reference-id">
+              ID: {{ item.grade_id || '-' }}
+            </span>
+          </div>
+        </template>
+
+        <!-- Subject: actual name + original ID -->
+        <template v-slot:item.subject="{ item }">
+          <div class="reference-cell">
+            <span class="reference-name">
+              {{ item.subject }}
+            </span>
+            <span class="reference-id">
+              ID: {{ item.subject_id || '-' }}
+            </span>
+          </div>
+        </template>
+
+        <!-- Term: actual name + original ID -->
+        <template v-slot:item.term="{ item }">
+          <div class="reference-cell">
+            <span class="reference-name">
+              {{ item.term }}
+            </span>
+            <span class="reference-id">
+              ID: {{ item.term_id || '-' }}
+            </span>
+          </div>
+        </template>
+
         <template v-slot:item.status="{ item }">
           <span class="status-pill" :class="item.valid ? 'is-on' : 'is-off'">
             <span class="status-dot" />
@@ -225,7 +261,9 @@
         <template v-slot:item.errors="{ item }">
           <div v-if="item.errors && item.errors.length" class="errors">
             <div v-for="(error, index) in item.errors" :key="index" class="error-line">
-              <v-icon size="15">mdi-alert-circle-outline</v-icon>
+              <v-icon size="15">
+                mdi-alert-circle-outline
+              </v-icon>
               <span>{{ error }}</span>
             </div>
           </div>
@@ -452,7 +490,9 @@
             <template v-slot:item.errors="{ item }">
               <div v-if="item.errors && item.errors.length" class="errors">
                 <div v-for="(error, index) in item.errors" :key="index" class="error-line">
-                  <v-icon size="15">mdi-alert-circle-outline</v-icon>
+                  <v-icon size="15">
+                    mdi-alert-circle-outline
+                  </v-icon>
                   <span>{{ error }}</span>
                 </div>
               </div>
@@ -518,12 +558,17 @@ export default {
 
       rows: [],
 
+      // ID -> name lookup maps loaded from APIs
+      gradeMap: {},
+      subjectMap: {},
+      termMap: {},
+
       headers: [
         { text: 'Row', value: 'row', width: '80px' },
         { text: 'Lesson title', value: 'title', minWidth: '180px' },
-        { text: 'Grade', value: 'grade', minWidth: '100px' },
-        { text: 'Subject', value: 'subject', minWidth: '120px' },
-        { text: 'Term', value: 'term', minWidth: '100px' },
+        { text: 'Grade', value: 'grade', minWidth: '110px' },
+        { text: 'Subject', value: 'subject', minWidth: '150px' },
+        { text: 'Term', value: 'term', minWidth: '110px' },
         { text: 'Status', value: 'status', width: '120px' },
         { text: 'Problems', value: 'errors', minWidth: '240px', sortable: false }
       ],
@@ -666,14 +711,90 @@ export default {
       return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
     },
 
+    /* ------------------------- Reference data lookup ------------------------- */
+
+    extractList (response) {
+      const payload = response.data || response
+
+      const candidates = [
+        payload,
+        payload.data,
+        payload.data?.data,
+        payload.grades,
+        payload.subjects,
+        payload.terms,
+        payload.exam_terms,
+        payload.data?.grades,
+        payload.data?.subjects,
+        payload.data?.terms,
+        payload.data?.exam_terms
+      ]
+
+      const list = candidates.find(item => Array.isArray(item))
+
+      if (!list) {
+        throw new Error('Invalid reference data response.')
+      }
+
+      return list
+    },
+
+    buildNameMap (items) {
+      return items.reduce((map, item) => {
+        map[String(item.id)] =
+          item.name ||
+          item.title ||
+          `ID: ${item.id}`
+
+        return map
+      }, {})
+    },
+
+    async loadReferenceData () {
+      const [gradesRes, subjectsRes, termsRes] = await Promise.all([
+        this.$axios.get('/admin/grades', {
+          params: { per_page: 1000 }
+        }),
+
+        this.$axios.get('/admin/subjects', {
+          params: { per_page: 1000 }
+        }),
+
+        this.$axios.get('/admin/exam-terms')
+      ])
+
+      this.gradeMap = this.buildNameMap(
+        this.extractList(gradesRes)
+      )
+
+      this.subjectMap = this.buildNameMap(
+        this.extractList(subjectsRes)
+      )
+
+      this.termMap = this.buildNameMap(
+        this.extractList(termsRes)
+      )
+    },
+
+    resolveName (map, id) {
+      if (id === null || id === undefined || id === '') {
+        return '-'
+      }
+
+      return map[String(id)] || `Unknown (ID: ${id})`
+    },
+
     /* --------------------------------- Import -------------------------------- */
 
     async previewImport () {
-      if (!this.file) { return }
+      if (!this.file || this.loading) { return }
 
       this.loading = true
 
       try {
+        // Load actual grade, subject and term names.
+        await this.loadReferenceData()
+
         const formData = new FormData()
         formData.append('file', this.file)
 
@@ -689,8 +810,17 @@ export default {
 
         const result = response.data.data || response.data
 
+        const batchId =
+          result.batch_id || result.batch?.batch_id
+
+        if (!batchId) {
+          throw new Error(
+            'Preview response does not contain a batch ID.'
+          )
+        }
+
         this.previewData = result
-        this.batchId = result.batch_id || result.batch?.batch_id
+        this.batchId = batchId
 
         this.summary = result.summary || {
           total: result.total || 0,
@@ -698,22 +828,44 @@ export default {
           invalid: result.invalid || 0
         }
 
-        this.rows = (result.rows || []).map(row => ({
-          ...row,
-          title: row.data?.title || '-',
-          grade: row.data?.grade_id || '-',
-          subject: row.data?.subject_id || '-',
-          term: row.data?.term_id || '-'
-        }))
+        this.rows = (result.rows || []).map((row) => {
+          const data = row.data || {}
 
-        // Start on the rows that need attention.
-        this.rowFilter = this.summary.invalid > 0 ? 'invalid' : 'all'
+          return {
+            ...row,
 
-        if (!this.batchId) {
-          throw new Error('Preview response does not contain a batch ID.')
-        }
+            title: data.title || '-',
 
-        this.showMessage('Excel file validated successfully.')
+            // Preserve original IDs.
+            grade_id: data.grade_id,
+            subject_id: data.subject_id,
+            term_id: data.term_id,
+
+            // Display actual names.
+            grade: this.resolveName(
+              this.gradeMap,
+              data.grade_id
+            ),
+
+            subject: this.resolveName(
+              this.subjectMap,
+              data.subject_id
+            ),
+
+            term: this.resolveName(
+              this.termMap,
+              data.term_id
+            )
+          }
+        })
+
+        // Start on rows that need attention.
+        this.rowFilter =
+          this.summary.invalid > 0 ? 'invalid' : 'all'
+
+        this.showMessage(
+          'Excel file validated successfully.'
+        )
       } catch (error) {
         this.showMessage(
           error.response?.data?.message ||
@@ -1045,6 +1197,26 @@ export default {
 .cell-name { color: #F1F5F9; font-weight: 600; }
 .date-text { color: #CBD5E1; font-size: 13.5px; white-space: nowrap; }
 .history-file { display: flex; align-items: center; gap: 12px; min-width: 200px; }
+
+/* Reference cell: actual name + small ID underneath */
+.reference-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 0;
+}
+.reference-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e2e8f0;
+  line-height: 1.5;
+}
+.reference-id {
+  font-size: 10px;
+  font-weight: 500;
+  color: #64748b;
+  letter-spacing: 0.3px;
+}
 
 .summary-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .mini { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
