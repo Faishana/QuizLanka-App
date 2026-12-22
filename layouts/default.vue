@@ -158,9 +158,14 @@ export default {
               icon: 'mdi-file-document-edit-outline'
             },
             {
-              title: 'Manual quiz Entry',
+              title: 'Manual Quiz Entry',
               to: '/questions/manual-quiz-entry',
-              icon: 'mdi-file-document-edit-outline'
+              icon: 'mdi-pencil-box-outline'
+            },
+            {
+              title: 'Bulk Question Import',
+              to: '/questions/bulk-question-import',
+              icon: 'mdi-file-excel-outline'
             }
           ]
         },
