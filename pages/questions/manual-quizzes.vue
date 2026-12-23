@@ -28,7 +28,7 @@
 
         <v-btn
           class="primary-btn"
-          :to="isTeacher ? '/teacher/manual-quiz-entry' : '/questions/quiz-entry'"
+          :to="isTeacher ? '/teacher/manual-quiz-entry' : '/questions/manual-quiz-entry'"
         >
           <v-icon left size="18">
             mdi-plus

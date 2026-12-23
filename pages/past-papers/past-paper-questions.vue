@@ -4,7 +4,7 @@
     <div class="page-head mb-6">
       <div>
         <h1 class="page-title">
-          Past paper quizzes
+          Past papers
         </h1>
         <p class="page-subtitle">
           Browse the past papers you have entered by hand. Open one to read its questions, or edit it to change the details.
@@ -19,7 +19,7 @@
           Question bank
         </v-btn>
 
-        <v-btn class="create-btn" @click="$router.push('/questions/past-paper')">
+        <v-btn class="create-btn" @click="$router.push('/past-papers/past-paper-entry')">
           <v-icon left size="18">
             mdi-plus
           </v-icon>

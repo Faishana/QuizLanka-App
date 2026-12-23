@@ -1,66 +1,198 @@
+
 <template>
   <v-app>
+    <!-- =====================================
+         SIDEBAR
+    ====================================== -->
     <v-navigation-drawer
       v-model="drawer"
       app
-      permanent
+      :permanent="!$vuetify.breakpoint.mobile"
+      :temporary="$vuetify.breakpoint.mobile"
+      :width="278"
       class="admin-drawer"
     >
-      <div class="drawer-brand d-flex align-center justify-center px-4 py-4">
+      <!-- BRAND -->
+      <div class="drawer-brand">
         <v-img
           src="/logo/quizlanka-logo1.png"
-          max-width="220"
-          height="65"
+          max-width="205"
+          height="58"
           contain
           alt="QuizLanka AI Logo"
         />
+
+        <div class="brand-caption">
+          ADMIN CONSOLE
+        </div>
       </div>
 
       <v-divider class="drawer-divider" />
 
-      <v-list dense nav class="pt-2">
-        <template v-for="section in navSections">
-          <v-subheader
-            :key="section.title + '-header'"
-            class="section-heading"
-          >
+      <!-- NAVIGATION -->
+      <v-list dense nav class="sidebar-navigation">
+        <div
+          v-for="section in navSections"
+          :key="section.title"
+          class="navigation-section"
+        >
+          <div class="section-heading">
             {{ section.title }}
-          </v-subheader>
+          </div>
 
+          <template v-for="item in section.items">
+            <!-- COLLAPSIBLE MODULE -->
+            <v-list-group
+              v-if="item.children"
+              :key="item.key"
+              :value="Boolean(openGroups[item.key])"
+              :class="{
+                'nav-group--active': groupIsActive(item)
+              }"
+              class="nav-group"
+              no-action
+              @input="setGroupOpen(item.key, $event)"
+            >
+              <template #activator>
+                <v-list-item-icon class="group-icon">
+                  <v-icon size="20">
+                    {{ item.icon }}
+                  </v-icon>
+                </v-list-item-icon>
+
+                <v-list-item-content>
+                  <v-list-item-title class="group-title">
+                    {{ item.title }}
+                  </v-list-item-title>
+                </v-list-item-content>
+              </template>
+
+              <div class="nav-children">
+                <v-list-item
+                  v-for="child in item.children"
+                  :key="child.to"
+                  :to="child.to"
+                  exact
+                  class="nav-child"
+                  :class="{
+                    'nav-child--active': isRouteActive(child)
+                  }"
+                  active-class="nav-child--active"
+                  @click="closeMobileDrawer"
+                >
+                  <v-list-item-icon class="child-icon">
+                    <v-icon size="16">
+                      {{ child.icon }}
+                    </v-icon>
+                  </v-list-item-icon>
+
+                  <v-list-item-content>
+                    <v-list-item-title>
+                      {{ child.title }}
+                    </v-list-item-title>
+                  </v-list-item-content>
+                </v-list-item>
+              </div>
+            </v-list-group>
+
+            <!-- SINGLE NAVIGATION ITEM -->
+            <v-list-item
+              v-else
+              :key="item.to"
+              :to="item.to"
+              exact
+              class="nav-item"
+              active-class="nav-item--active"
+              @click="closeMobileDrawer"
+            >
+              <v-list-item-icon class="group-icon">
+                <v-icon size="20">
+                  {{ item.icon }}
+                </v-icon>
+              </v-list-item-icon>
+
+              <v-list-item-content>
+                <v-list-item-title>
+                  {{ item.title }}
+                </v-list-item-title>
+              </v-list-item-content>
+            </v-list-item>
+          </template>
+        </div>
+      </v-list>
+
+      <!-- SIDEBAR FOOTER -->
+      <template #append>
+        <div class="drawer-footer">
           <v-list-item
-            v-for="item in section.items"
-            :key="item.to"
-            :to="item.to"
-            exact
-            class="nav-item"
-            active-class="nav-item--active"
+            to="/profile"
+            class="profile-item"
+            @click="closeMobileDrawer"
           >
-            <v-list-item-icon class="mr-3">
-              <v-icon size="20">
-                {{ item.icon }}
-              </v-icon>
-            </v-list-item-icon>
+            <v-avatar size="37" class="profile-avatar">
+              <span>{{ adminInitials }}</span>
+            </v-avatar>
 
-            <v-list-item-title>
-              {{ item.title }}
-            </v-list-item-title>
+            <v-list-item-content class="ml-3">
+              <v-list-item-title class="profile-name">
+                {{ adminName }}
+              </v-list-item-title>
+
+              <v-list-item-subtitle class="profile-role">
+                Administrator
+              </v-list-item-subtitle>
+            </v-list-item-content>
+
+            <v-icon size="18" class="profile-arrow">
+              mdi-chevron-right
+            </v-icon>
           </v-list-item>
 
-          <v-divider
-            :key="section.title + '-div'"
-            class="drawer-divider my-2"
-          />
-        </template>
-      </v-list>
+          <div class="drawer-footer-caption">
+            <span class="workspace-dot" />
+            Admin workspace
+          </div>
+        </div>
+      </template>
     </v-navigation-drawer>
 
-    <v-app-bar app flat class="admin-appbar" height="64">
-      <v-toolbar-title class="appbar-title">
-        QuizLanka AI
-      </v-toolbar-title>
+    <!-- =====================================
+         TOP APP BAR
+    ====================================== -->
+    <v-app-bar
+      app
+      flat
+      class="admin-appbar"
+      height="64"
+    >
+      <v-app-bar-nav-icon
+        v-if="$vuetify.breakpoint.mobile"
+        class="theme-btn mr-2"
+        aria-label="Open navigation"
+        @click="drawer = !drawer"
+      />
+
+      <div class="appbar-page">
+        <div class="appbar-breadcrumb">
+          Admin Console
+
+          <template v-if="currentModule">
+            <v-icon size="13">
+              mdi-chevron-right
+            </v-icon>
+
+            {{ currentModule }}
+          </template>
+        </div>
+
+        <div class="appbar-title">
+          {{ currentPageTitle }}
+        </div>
+      </div>
 
       <v-spacer />
 
+      <!-- THEME -->
       <v-btn
         icon
         class="theme-btn mr-2"
@@ -68,39 +200,108 @@
         :aria-label="isDark ? 'Switch to light mode' : 'Switch to night mode'"
         @click="toggleTheme"
       >
-        <v-icon size="20">
+        <v-icon size="21">
           {{ isDark ? 'mdi-weather-sunny' : 'mdi-weather-night' }}
         </v-icon>
       </v-btn>
 
-      <v-btn
-        text
-        small
-        class="admin-name-btn mr-4 d-none d-sm-flex"
-        to="/profile"
-      >
-        <v-icon size="18" class="mr-2">
-          mdi-account-circle-outline
-        </v-icon>
+      <v-divider
+        vertical
+        inset
+        class="appbar-divider mx-2 d-none d-sm-flex"
+      />
 
-        {{ adminName }}
-      </v-btn>
-
-      <v-btn
-        text
-        small
-        class="logout-btn"
-        @click="logout"
+      <!-- ADMIN PROFILE -->
+      <v-menu
+        offset-y
+        left
+        min-width="220"
       >
-        <v-icon size="16" class="mr-1">
-          mdi-logout
-        </v-icon>
-        Logout
-      </v-btn>
+        <template #activator="{ on, attrs }">
+          <v-btn
+            text
+            class="account-btn"
+            v-bind="attrs"
+            v-on="on"
+          >
+            <v-avatar size="32" class="profile-avatar">
+              <span>{{ adminInitials }}</span>
+            </v-avatar>
+
+            <span class="account-name ml-2 d-none d-sm-inline">
+              {{ adminName }}
+            </span>
+
+            <v-icon size="17" class="ml-1">
+              mdi-chevron-down
+            </v-icon>
+          </v-btn>
+        </template>
+
+        <v-list dense class="account-menu">
+          <div class="account-menu-header">
+            <div class="profile-name">
+              {{ adminName }}
+            </div>
+
+            <div class="profile-role">
+              Administrator
+            </div>
+          </div>
+
+          <v-divider class="drawer-divider" />
+
+          <v-list-item to="/profile">
+            <v-list-item-icon>
+              <v-icon size="19">
+                mdi-account-circle-outline
+              </v-icon>
+            </v-list-item-icon>
+
+            <v-list-item-title>
+              My profile
+            </v-list-item-title>
+          </v-list-item>
+
+          <v-list-item @click="toggleTheme">
+            <v-list-item-icon>
+              <v-icon size="19">
+                {{ isDark
+                  ? 'mdi-weather-sunny'
+                  : 'mdi-weather-night' }}
+              </v-icon>
+            </v-list-item-icon>
+
+            <v-list-item-title>
+              {{ isDark ? 'Light mode' : 'Dark mode' }}
+            </v-list-item-title>
+          </v-list-item>
+
+          <v-divider class="drawer-divider" />
+
+          <v-list-item @click="logout">
+            <v-list-item-icon>
+              <v-icon size="19" color="error">
+                mdi-logout
+              </v-icon>
+            </v-list-item-icon>
+
+            <v-list-item-title class="logout-text">
+              Sign out
+            </v-list-item-title>
+          </v-list-item>
+        </v-list>
+      </v-menu>
     </v-app-bar>
 
+    <!-- =====================================
+         MAIN CONTENT
+    ====================================== -->
     <v-main class="admin-main">
-      <v-container fluid class="pa-6">
+      <v-container
+        fluid
+        class="pa-3 pa-sm-5 pa-lg-6"
+      >
         <nuxt />
       </v-container>
     </v-main>
@@ -109,71 +310,219 @@
 
 <script>
 export default {
-
   data () {
     return {
       drawer: true,
+
+      openGroups: {},
+
       navSections: [
+        /* =====================================
+           WORKSPACE
+        ====================================== */
         {
-          title: 'MAIN',
-          items: [
-            { title: 'Dashboard', to: '/dashboard', icon: 'mdi-view-dashboard-outline' }
-          ]
-        },
-        {
-          title: 'EDUCATION',
-          items: [
-            { title: 'Grades', to: '/grades', icon: 'mdi-school-outline' },
-            { title: 'Subjects', to: '/subjects', icon: 'mdi-book-open-page-variant-outline' },
-            { title: 'Lessons', to: '/lessons', icon: 'mdi-book-education-outline' },
-            { title: 'Lessons bulk upload', to: '/admin/lessons/import', icon: 'mdi-file-excel-outline' }
-          ]
-        },
-        {
-          title: 'Government Exams',
-          items: [
-            { title: 'Exam Categories', to: '/Government Exams/government-exam-categories', icon: 'mdi-school-outline' },
-            { title: 'Manage Exams', to: '/Government Exams/government-exams', icon: 'mdi-book-open-page-variant-outline' },
-            { title: 'Exam Subjects', to: '/Government Exams/government-exam-subjects', icon: 'mdi-book-open-page-variant-outline' },
-            { title: 'Upcoming Exams', to: '/Government Exams/upcoming-exams', icon: 'mdi-calendar-clock' },
-            { title: 'Gazette & Latest News', to: '/Government Exams/gazette-news', icon: 'mdi-newspaper-variant-outline' }
-          ]
-        },
-        {
-          title: 'CONTENT',
+          title: 'WORKSPACE',
+
           items: [
             {
-              title: 'Materials',
-              to: '/materials',
-              icon: 'mdi-file-pdf-box'
-            },
-            {
-              title: 'Questions',
-              to: '/questions',
-              icon: 'mdi-help-circle-outline'
-            },
-            {
-              title: 'Past Paper Entry',
-              to: '/questions/past-paper-entry',
-              icon: 'mdi-file-document-edit-outline'
-            },
-            {
-              title: 'Manual Quiz Entry',
-              to: '/questions/manual-quiz-entry',
-              icon: 'mdi-pencil-box-outline'
-            },
-            {
-              title: 'Bulk Question Import',
-              to: '/questions/bulk-question-import',
-              icon: 'mdi-file-excel-outline'
+              title: 'Dashboard',
+              to: '/dashboard',
+              icon: 'mdi-view-dashboard-outline'
             }
           ]
         },
+
+        /* =====================================
+           EDUCATION & CONTENT
+        ====================================== */
         {
-          title: 'QUIZZES',
+          title: 'EDUCATION & CONTENT',
+
           items: [
-            { title: 'Quiz History', to: '/quiz-history', icon: 'mdi-history' },
-            { title: 'Teacher Management', to: '/teacher', icon: 'mdi-account-school' }
+            /* ACADEMIC MANAGEMENT */
+            {
+              key: 'academics',
+              title: 'Academic Management',
+              icon: 'mdi-school-outline',
+
+              children: [
+                {
+                  title: 'Grades',
+                  to: '/grades',
+                  icon: 'mdi-layers-triple-outline'
+                },
+                {
+                  title: 'Subjects',
+                  to: '/subjects',
+                  icon: 'mdi-book-open-page-variant-outline'
+                },
+                {
+                  title: 'Lessons',
+                  to: '/lessons',
+                  icon: 'mdi-book-education-outline'
+                },
+                {
+                  title: 'Bulk Lesson Import',
+                  to: '/lessons-import',
+                  icon: 'mdi-file-excel-outline'
+                }
+              ]
+            },
+
+            /* GOVERNMENT EXAMS */
+            {
+              key: 'government-exams',
+              title: 'Government Exams',
+              icon: 'mdi-bank-outline',
+
+              children: [
+                {
+                  title: 'Exam Categories',
+                  to: '/Government Exams/government-exam-categories',
+                  icon: 'mdi-shape-outline'
+                },
+                {
+                  title: 'Manage Exams',
+                  to: '/Government Exams/government-exams',
+                  icon: 'mdi-clipboard-text-outline'
+                },
+                {
+                  title: 'Exam Subjects',
+                  to: '/Government Exams/government-exam-subjects',
+                  icon: 'mdi-book-open-variant'
+                },
+                {
+                  title: 'Upcoming Exams',
+                  to: '/Government Exams/upcoming-exams',
+                  icon: 'mdi-calendar-clock'
+                },
+                {
+                  title: 'Gazette & Latest News',
+                  to: '/Government Exams/gazette-news',
+                  icon: 'mdi-newspaper-variant-outline'
+                }
+              ]
+            },
+
+            /* LEARNING MATERIALS */
+            {
+              key: 'materials',
+              title: 'Learning Materials',
+              icon: 'mdi-bookshelf',
+
+              children: [
+                {
+                  title: 'Study Materials',
+                  to: '/materials',
+                  icon: 'mdi-file-pdf-box'
+                }
+              ]
+            },
+
+            /* QUESTION BANK */
+            {
+              key: 'question-bank',
+              title: 'Question Bank',
+              icon: 'mdi-database-outline',
+
+              children: [
+                {
+                  title: 'All Questions',
+                  to: '/questions',
+                  icon: 'mdi-help-box-outline'
+                },
+                {
+                  title: 'Manual Quiz Entry',
+                  to: '/questions/manual-quiz-entry',
+                  icon: 'mdi-pencil-box-outline'
+                },
+                {
+                  title: 'Bulk Question Import',
+                  to: '/questions/Bulk-question-import',
+                  icon: 'mdi-file-excel-outline'
+                }
+              ]
+            },
+
+            /* PAST PAPERS */
+            {
+              key: 'past-papers',
+              title: 'Past Papers',
+              icon: 'mdi-file-document-multiple-outline',
+
+              children: [
+                {
+                  title: 'All Past Papers',
+                  to: '/past-papers/past-paper-questions',
+                  icon: 'mdi-format-list-bulleted'
+                },
+                {
+                  title: 'Manual Paper Entry',
+                  to: '/past-papers/past-paper-entry',
+                  icon: 'mdi-file-document-edit-outline'
+                },
+                {
+                  title: 'ZIP Paper Import',
+                  to: '/past-papers/past-paper-import',
+                  icon: 'mdi-folder-zip-outline'
+                },
+                {
+                  title: 'Import History',
+                  to: '/past-papers/past-paper-import-history',
+                  icon: 'mdi-history',
+
+                  relatedRoutes: [
+                    '/past-papers/past-paper-import-review'
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+
+        /* =====================================
+           ASSESSMENTS
+        ====================================== */
+        {
+          title: 'ASSESSMENTS',
+
+          items: [
+            {
+              key: 'quizzes',
+              title: 'Quiz Management',
+              icon: 'mdi-clipboard-list-outline',
+
+              children: [
+                {
+                  title: 'Quiz History',
+                  to: '/quiz-history',
+                  icon: 'mdi-history'
+                }
+              ]
+            }
+          ]
+        },
+
+        /* =====================================
+           ADMINISTRATION
+        ====================================== */
+        {
+          title: 'ADMINISTRATION',
+
+          items: [
+            {
+              key: 'users',
+              title: 'User Management',
+              icon: 'mdi-account-group-outline',
+
+              children: [
+                {
+                  title: 'Teacher Management',
+                  to: '/teacher',
+                  icon: 'mdi-account-school-outline'
+                }
+              ]
+            }
           ]
         }
       ]
@@ -186,38 +535,252 @@ export default {
     },
 
     adminName () {
+      const auth = this.$store.state.auth || {}
+
       return (
-        (this.$store.state.auth.user &&
-          this.$store.state.auth.user.name) ||
+        (auth.user && auth.user.name) ||
         'Admin'
       )
+    },
+
+    adminInitials () {
+      return String(this.adminName || 'Admin')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map(name => name.charAt(0).toUpperCase())
+        .join('') || 'A'
+    },
+
+    currentNavigation () {
+      for (const section of this.navSections) {
+        for (const item of section.items) {
+          if (item.children) {
+            const child = item.children.find(
+              child => this.isRouteActive(child)
+            )
+
+            if (child) {
+              return {
+                module: item.title,
+                title: child.title
+              }
+            }
+          } else if (this.isRouteActive(item)) {
+            return {
+              module: null,
+              title: item.title
+            }
+          }
+        }
+      }
+
+      return null
+    },
+
+    currentModule () {
+      return this.currentNavigation
+        ? this.currentNavigation.module
+        : null
+    },
+
+    currentPageTitle () {
+      const path = this.normalizePath(
+        this.$route.path
+      )
+
+      const specialPages = {
+        '/profile': 'My Profile',
+
+        '/questions/past-paper-import-review':
+          'Review Past Paper'
+      }
+
+      if (specialPages[path]) {
+        return specialPages[path]
+      }
+
+      return this.currentNavigation
+        ? this.currentNavigation.title
+        : 'QuizLanka AI'
+    }
+  },
+
+  watch: {
+    '$route.path' () {
+      this.expandActiveGroup()
+      this.closeMobileDrawer()
     }
   },
 
   mounted () {
-    let saved = null
-    try {
-      saved = localStorage.getItem('ql-theme')
-    } catch (e) {
-      // storage can be blocked; fall back to night mode
-    }
-    this.$vuetify.theme.dark = saved ? saved === 'dark' : true
+    this.restoreTheme()
+    this.restoreNavigation()
+
+    this.drawer = !this.$vuetify.breakpoint.mobile
+
+    this.expandActiveGroup()
   },
 
   methods: {
-    toggleTheme () {
-      const dark = !this.$vuetify.theme.dark
-      this.$vuetify.theme.dark = dark
+    /* =====================================
+       NAVIGATION HELPERS
+    ====================================== */
+
+    normalizePath (path) {
+      let result = String(path || '')
+
       try {
-        localStorage.setItem('ql-theme', dark ? 'dark' : 'light')
+        result = decodeURIComponent(result)
       } catch (e) {
-        // ignore: the choice just won't be remembered
+        // Keep the original path if decoding fails.
+      }
+
+      return result
+        .replace(/\/+$/, '')
+        .toLowerCase() || '/'
+    },
+
+    isRouteActive (item) {
+      const current = this.normalizePath(
+        this.$route.path
+      )
+
+      const paths = [
+        item.to,
+        ...(item.relatedRoutes || [])
+      ]
+
+      return paths.some(
+        path => this.normalizePath(path) === current
+      )
+    },
+
+    groupIsActive (group) {
+      return Boolean(
+        group.children &&
+        group.children.some(
+          child => this.isRouteActive(child)
+        )
+      )
+    },
+
+    setGroupOpen (key, value) {
+      this.$set(
+        this.openGroups,
+        key,
+        Boolean(value)
+      )
+
+      this.saveNavigation()
+    },
+
+    expandActiveGroup () {
+      for (const section of this.navSections) {
+        for (const item of section.items) {
+          if (
+            item.children &&
+            this.groupIsActive(item)
+          ) {
+            this.$set(
+              this.openGroups,
+              item.key,
+              true
+            )
+          }
+        }
+      }
+
+      this.saveNavigation()
+    },
+
+    closeMobileDrawer () {
+      if (this.$vuetify.breakpoint.mobile) {
+        this.drawer = false
       }
     },
+
+    /* =====================================
+       SIDEBAR PREFERENCES
+    ====================================== */
+
+    restoreNavigation () {
+      try {
+        const saved = localStorage.getItem(
+          'ql-sidebar-groups'
+        )
+
+        if (!saved) {
+          return
+        }
+
+        const parsed = JSON.parse(saved)
+
+        if (
+          parsed &&
+          typeof parsed === 'object' &&
+          !Array.isArray(parsed)
+        ) {
+          this.openGroups = parsed
+        }
+      } catch (e) {
+        this.openGroups = {}
+      }
+    },
+
+    saveNavigation () {
+      try {
+        localStorage.setItem(
+          'ql-sidebar-groups',
+          JSON.stringify(this.openGroups)
+        )
+      } catch (e) {
+        // Navigation still works without storage.
+      }
+    },
+
+    /* =====================================
+       THEME MANAGEMENT
+    ====================================== */
+
+    restoreTheme () {
+      let saved = null
+
+      try {
+        saved = localStorage.getItem('ql-theme')
+      } catch (e) {
+        // Fall back to dark mode.
+      }
+
+      this.$vuetify.theme.dark = saved
+        ? saved === 'dark'
+        : true
+    },
+
+    toggleTheme () {
+      const dark = !this.$vuetify.theme.dark
+
+      this.$vuetify.theme.dark = dark
+
+      try {
+        localStorage.setItem(
+          'ql-theme',
+          dark ? 'dark' : 'light'
+        )
+      } catch (e) {
+        // Theme remains active for this session.
+      }
+    },
+
+    /* =====================================
+       AUTHENTICATION
+    ====================================== */
 
     logout () {
       localStorage.removeItem('token')
       localStorage.removeItem('user')
+
       sessionStorage.removeItem('token')
       sessionStorage.removeItem('user')
 
@@ -226,31 +789,13 @@ export default {
       this.$router.push('/login')
     }
   }
-
 }
 </script>
 
 <style scoped>
-.admin-name-btn {
-  color: var(--ql-text-2) !important;
-  text-transform: none;
-  letter-spacing: 0;
-  font-size: 13px;
-  font-weight: 600;
-  min-width: auto !important;
-  padding: 0 8px !important;
-  border-radius: 8px;
-  transition: all .2s ease;
-}
-
-.admin-name-btn:hover {
-  background: var(--ql-accent-soft) !important;
-  color: var(--ql-accent) !important;
-}
-
-.admin-name-btn .v-icon {
-  color: inherit !important;
-}
+/* ========================================
+   SIDEBAR BASE
+======================================== */
 
 .admin-drawer {
   background: var(--ql-drawer) !important;
@@ -258,234 +803,463 @@ export default {
 }
 
 .drawer-brand {
-  background: var(--ql-appbar);
-  min-height: 100px;
-  width: 100%;
-}
-.brand-mark-sm {
-  width: 32px;
-  height: 32px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: var(--ql-accent-soft);
-  border: 1px solid var(--ql-border-strong);
+  min-height: 105px;
+  padding: 14px 18px;
+  background: var(--ql-appbar);
 }
-.brand-text {
+
+.brand-caption {
+  margin-top: 5px;
+  font-size: 9px;
   font-weight: 700;
-  font-size: 15px;
-  color: var(--ql-text);
-  font-family: 'Sora', 'Poppins', sans-serif;
-}
-.brand-text .accent {
-  background: linear-gradient(90deg, var(--ql-grad-a), var(--ql-violet));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  letter-spacing: 2.6px;
+  color: var(--ql-muted);
 }
 
 .drawer-divider {
   border-color: var(--ql-border) !important;
 }
 
-.section-heading {
-  font-size: 11px !important;
-  letter-spacing: 0.6px;
-  color: var(--ql-faint) !important;
-  height: 28px;
+/* ========================================
+   NAVIGATION SECTIONS
+======================================== */
+
+.sidebar-navigation {
+  padding: 10px 12px 20px !important;
 }
 
+.navigation-section {
+  margin-bottom: 22px;
+}
+
+.navigation-section:last-child {
+  margin-bottom: 5px;
+}
+
+.section-heading {
+  padding: 9px 12px 8px;
+  color: var(--ql-faint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  line-height: 1.5;
+}
+
+/* ========================================
+   MAIN NAVIGATION ITEMS
+======================================== */
+
 .nav-item {
-  border-radius: 8px;
-  margin: 2px 8px;
+  position: relative;
+  min-height: 43px !important;
+  margin: 3px 0 !important;
+  padding: 0 12px !important;
+  border-radius: 9px !important;
   color: var(--ql-text-2) !important;
+  transition: background .18s ease;
 }
+
 .nav-item ::v-deep .v-list-item__title {
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0;
 }
-.nav-item ::v-deep .v-icon {
-  color: var(--ql-muted);
-}
+
 .nav-item:hover {
   background: var(--ql-hover);
 }
+
 .nav-item--active {
   background: var(--ql-accent-soft) !important;
-  border-left: 2px solid var(--ql-accent);
-}
-.nav-item--active ::v-deep .v-list-item__title {
-  color: var(--ql-text);
-  font-weight: 700;
-}
-.nav-item--active ::v-deep .v-icon {
   color: var(--ql-accent) !important;
 }
+
+.nav-item--active::after {
+  position: absolute;
+  content: '';
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ql-accent);
+}
+
+.nav-item--active ::v-deep .v-icon,
+.nav-item--active ::v-deep .v-list-item__title {
+  color: var(--ql-accent) !important;
+}
+
+.nav-item--active ::v-deep .v-list-item__title {
+  font-weight: 700;
+}
+
+/* ========================================
+   COLLAPSIBLE MODULES
+======================================== */
+
+.nav-group {
+  margin: 3px 0;
+}
+
+.nav-group ::v-deep .v-list-group__header {
+  min-height: 43px !important;
+  padding: 0 12px !important;
+  border-radius: 9px;
+  color: var(--ql-text-2) !important;
+  transition: background .18s ease;
+}
+
+.nav-group ::v-deep .v-list-group__header:hover {
+  background: var(--ql-hover);
+}
+
+.nav-group ::v-deep .v-list-group__header::before {
+  opacity: 0 !important;
+}
+
+.group-icon {
+  align-self: center !important;
+  min-width: 20px !important;
+  margin: 0 12px 0 0 !important;
+}
+
+.group-icon .v-icon {
+  color: var(--ql-muted) !important;
+}
+
+.group-title {
+  font-size: 13px !important;
+  font-weight: 550 !important;
+  letter-spacing: 0;
+}
+
+.nav-group ::v-deep .v-list-group__header__append-icon {
+  min-width: 16px !important;
+  margin: 0 0 0 5px !important;
+  align-self: center;
+}
+
+.nav-group ::v-deep .v-list-group__header__append-icon .v-icon {
+  font-size: 18px;
+  color: var(--ql-faint);
+}
+
+.nav-group--active ::v-deep .v-list-group__header {
+  background: var(--ql-accent-soft) !important;
+}
+
+.nav-group--active .group-title,
+.nav-group--active .group-icon .v-icon {
+  color: var(--ql-accent) !important;
+}
+
+.nav-group--active .group-title {
+  font-weight: 700 !important;
+}
+
+/* ========================================
+   CHILD NAVIGATION
+======================================== */
+
+.nav-children {
+  position: relative;
+  margin: 5px 0 8px 22px;
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--ql-border-strong);
+}
+
+.nav-child {
+  position: relative;
+  min-height: 37px !important;
+  margin: 2px 0 !important;
+  padding: 0 10px !important;
+  border-radius: 7px !important;
+  color: var(--ql-muted) !important;
+  transition: all .18s ease;
+}
+
+.nav-child ::v-deep .v-list-item__content {
+  padding: 8px 0;
+}
+
+.nav-child ::v-deep .v-list-item__title {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: normal;
+  line-height: 1.4;
+}
+
+.child-icon {
+  min-width: 16px !important;
+  align-self: center !important;
+  margin: 0 9px 0 0 !important;
+}
+
+.child-icon .v-icon {
+  color: var(--ql-faint) !important;
+}
+
+.nav-child:hover {
+  background: var(--ql-hover);
+  color: var(--ql-text) !important;
+}
+
+.nav-child--active {
+  background: var(--ql-accent-soft) !important;
+  color: var(--ql-accent) !important;
+}
+
+.nav-child--active::after {
+  position: absolute;
+  content: '';
+  left: -13px;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ql-accent);
+}
+
+.nav-child--active ::v-deep .v-list-item__title {
+  font-weight: 700;
+  color: var(--ql-accent) !important;
+}
+
+.nav-child--active .child-icon .v-icon {
+  color: var(--ql-accent) !important;
+}
+
+.nav-child--active::before,
+.nav-item--active::before {
+  opacity: 0 !important;
+}
+
+/* ========================================
+   SIDEBAR FOOTER
+======================================== */
+
+.drawer-footer {
+  padding: 12px;
+  background: var(--ql-drawer);
+  border-top: 1px solid var(--ql-border);
+}
+
+.profile-item {
+  min-height: 58px !important;
+  padding: 9px 10px !important;
+  border: 1px solid var(--ql-border);
+  border-radius: 10px;
+  background: var(--ql-subtle);
+}
+
+.profile-item:hover {
+  background: var(--ql-hover);
+}
+
+.profile-avatar {
+  background: var(--ql-accent-soft) !important;
+  color: var(--ql-accent) !important;
+  border: 1px solid var(--ql-accent-border);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.profile-name {
+  color: var(--ql-text) !important;
+  font-size: 12.5px !important;
+  font-weight: 650;
+}
+
+.profile-role {
+  color: var(--ql-muted) !important;
+  font-size: 11px !important;
+  margin-top: 3px;
+}
+
+.profile-arrow {
+  color: var(--ql-faint) !important;
+}
+
+.drawer-footer-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 12px;
+  font-size: 10px;
+  color: var(--ql-faint);
+}
+
+.workspace-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ql-accent);
+}
+
+/* ========================================
+   TOP APP BAR
+======================================== */
 
 .admin-appbar {
   background: var(--ql-appbar) !important;
   border-bottom: 1px solid var(--ql-border) !important;
 }
-.appbar-title {
-  color: var(--ql-text);
-  font-weight: 600;
-  font-size: 16px;
-  font-family: 'Sora', 'Poppins', sans-serif;
+
+.appbar-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
 }
-.admin-name {
+
+.appbar-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   color: var(--ql-muted);
-  font-size: 13px;
+  font-size: 10px;
+  font-weight: 500;
+  margin-bottom: 3px;
+  white-space: nowrap;
 }
-.logout-btn {
-  color: var(--ql-text) !important;
-  letter-spacing: 0.3px;
-  text-transform: none;
+
+.appbar-breadcrumb .v-icon {
+  color: var(--ql-faint) !important;
 }
-.logout-btn:hover {
+
+.appbar-title {
+  font-family: 'Sora', 'Poppins', sans-serif;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ql-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.appbar-divider {
+  border-color: var(--ql-border) !important;
+}
+
+/* ========================================
+   ACCOUNT & THEME
+======================================== */
+
+.theme-btn {
+  color: var(--ql-text-2) !important;
+}
+
+.theme-btn:hover {
+  background: var(--ql-accent-soft) !important;
   color: var(--ql-accent) !important;
 }
+
+.account-btn {
+  height: 43px !important;
+  min-width: 0 !important;
+  padding: 0 8px !important;
+  color: var(--ql-text-2) !important;
+  border-radius: 9px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.account-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.account-menu {
+  padding: 6px !important;
+  background: var(--ql-surface-solid) !important;
+  border: 1px solid var(--ql-border);
+}
+
+.account-menu-header {
+  padding: 12px 10px;
+}
+
+.account-menu ::v-deep .v-list-item {
+  border-radius: 7px;
+}
+
+.account-menu ::v-deep .v-list-item__title {
+  font-size: 13px;
+}
+
+.account-menu ::v-deep .v-list-item__icon {
+  margin-right: 12px;
+}
+
+.logout-text {
+  color: var(--ql-red) !important;
+}
+
+/* ========================================
+   MAIN WORKSPACE
+======================================== */
 
 .admin-main {
   background: var(--ql-main-bg);
   min-height: 100vh;
 }
 
-.theme-btn {
-  color: var(--ql-text-2) !important;
-}
-.theme-btn:hover {
-  background: var(--ql-accent-soft) !important;
-  color: var(--ql-accent) !important;
-}
-</style>
+/* ========================================
+   SIDEBAR SCROLLBAR
+======================================== */
 
-<!--
-  Theme variables. Every page can use them: var(--ql-text), var(--ql-surface), var(--ql-border) ...
-  The Vuetify root element switches between .theme--dark and .theme--light.
--->
-<style>
-.v-application.theme--dark {
-  --ql-main-bg: radial-gradient(circle at 15% 0%, #14213D 0%, #0B1120 60%, #060912 100%);
-  --ql-drawer: #0F1729;
-  --ql-appbar: #0B1120;
-  --ql-surface: rgba(17, 25, 45, 0.72);
-  --ql-surface-solid: #0F1729;
-  --ql-border: rgba(148, 163, 184, 0.14);
-  --ql-row-line: rgba(148, 163, 184, 0.08);
-  --ql-track: rgba(148, 163, 184, 0.12);
-  --ql-hover: rgba(148, 163, 184, 0.08);
-  --ql-text: #F1F5F9;
-  --ql-text-2: #CBD5E1;
-  --ql-muted: #94A3B8;
-  --ql-faint: #64748B;
-  --ql-accent: #22D3EE;
-  --ql-accent-soft: rgba(34, 211, 238, 0.1);
-  --ql-cyan: #22D3EE;
-  --ql-green: #34D399;
-  --ql-amber: #F59E0B;
-  --ql-red: #F87171;
-  --ql-violet: #8B5CF6;
-  --ql-pink: #F472B6;
-  --ql-slate: #64748B;
-  --ql-border-strong: rgba(148, 163, 184, 0.25);
-  --ql-neutral-soft: rgba(148, 163, 184, 0.14);
-  --ql-subtle: rgba(255, 255, 255, 0.025);
-  --ql-field-bg: rgba(255, 255, 255, 0.03);
-  --ql-input-bg: rgba(15, 23, 41, 0.55);
-  --ql-on-accent: #0B1120;
-  --ql-grad-a: #22D3EE;
-  --ql-grad-b: #6366F1;
-  --ql-accent-soft-strong: rgba(34, 211, 238, 0.2);
-  --ql-green-text: #34D399;
-  --ql-amber-text: #F59E0B;
-  --ql-violet-text: #A78BFA;
-  --ql-indigo-text: #A5B4FC;
-  --ql-sky: #38BDF8;
-  --ql-green-soft: rgba(52, 211, 153, 0.14);
-  --ql-green-border: rgba(52, 211, 153, 0.4);
-  --ql-amber-soft: rgba(245, 158, 11, 0.15);
-  --ql-red-soft: rgba(248, 113, 113, 0.14);
-  --ql-violet-soft: rgba(139, 92, 246, 0.16);
-  --ql-sky-soft: rgba(56, 189, 248, 0.14);
-  --ql-indigo-soft: rgba(99, 102, 241, 0.18);
-  --ql-overlay: rgba(6, 9, 18, 0.7);
-  --ql-blue-text: #60A5FA;
-  --ql-blue-soft: rgba(59, 130, 246, 0.15);
-  --ql-accent-border: rgba(34, 211, 238, 0.4);
-  --ql-panel: #111827;
-  --ql-inset: #0F172A;
-  --ql-field-solid: #0F172A;
-  --ql-raised: #1E293B;
-  --ql-edge: #1F2937;
-  --ql-edge-strong: #334155;
-  --ql-green-faint: rgba(52, 211, 153, 0.07);
-  --ql-amber-faint: rgba(245, 158, 11, 0.08);
-  --ql-red-faint: rgba(248, 113, 113, 0.08);
-  --ql-red-border: rgba(248, 113, 113, 0.5);
-  --ql-shadow: none;
-  --ql-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.5);
+.admin-drawer ::v-deep .v-navigation-drawer__content {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ql-border-strong) transparent;
 }
 
-.v-application.theme--light {
-  --ql-main-bg: linear-gradient(180deg, #F5F7FB 0%, #E9EEF6 100%);
-  --ql-drawer: #FFFFFF;
-  --ql-appbar: #FFFFFF;
-  --ql-surface: #FFFFFF;
-  --ql-surface-solid: #FFFFFF;
-  --ql-border: rgba(15, 23, 42, 0.1);
-  --ql-row-line: rgba(15, 23, 42, 0.07);
-  --ql-track: rgba(15, 23, 42, 0.08);
-  --ql-hover: rgba(15, 23, 42, 0.05);
-  --ql-text: #0F172A;
-  --ql-text-2: #334155;
-  --ql-muted: #475569;
-  --ql-faint: #64748B;
-  --ql-accent: #0E7490;
-  --ql-accent-soft: rgba(14, 116, 144, 0.1);
-  --ql-cyan: #0891B2;
-  --ql-green: #059669;
-  --ql-amber: #D97706;
-  --ql-red: #DC2626;
-  --ql-violet: #7C3AED;
-  --ql-pink: #DB2777;
-  --ql-slate: #94A3B8;
-  --ql-border-strong: rgba(15, 23, 42, 0.22);
-  --ql-neutral-soft: rgba(15, 23, 42, 0.07);
-  --ql-subtle: rgba(15, 23, 42, 0.025);
-  --ql-field-bg: #FFFFFF;
-  --ql-input-bg: #FFFFFF;
-  --ql-on-accent: #FFFFFF;
-  --ql-grad-a: #0E7490;
-  --ql-grad-b: #4F46E5;
-  --ql-accent-soft-strong: rgba(14, 116, 144, 0.18);
-  --ql-green-text: #047857;
-  --ql-amber-text: #B45309;
-  --ql-violet-text: #6D28D9;
-  --ql-indigo-text: #4338CA;
-  --ql-sky: #0369A1;
-  --ql-green-soft: rgba(5, 150, 105, 0.12);
-  --ql-green-border: rgba(5, 150, 105, 0.4);
-  --ql-amber-soft: rgba(217, 119, 6, 0.14);
-  --ql-red-soft: rgba(220, 38, 38, 0.1);
-  --ql-violet-soft: rgba(124, 58, 237, 0.1);
-  --ql-sky-soft: rgba(2, 132, 199, 0.12);
-  --ql-indigo-soft: rgba(79, 70, 229, 0.1);
-  --ql-overlay: rgba(15, 23, 42, 0.45);
-  --ql-blue-text: #1D4ED8;
-  --ql-blue-soft: rgba(37, 99, 235, 0.1);
-  --ql-accent-border: rgba(14, 116, 144, 0.45);
-  --ql-panel: #FFFFFF;
-  --ql-inset: #F8FAFC;
-  --ql-field-solid: #FFFFFF;
-  --ql-raised: #E2E8F0;
-  --ql-edge: #E2E8F0;
-  --ql-edge-strong: #CBD5E1;
-  --ql-green-faint: rgba(5, 150, 105, 0.07);
-  --ql-amber-faint: rgba(217, 119, 6, 0.07);
-  --ql-red-faint: rgba(220, 38, 38, 0.06);
-  --ql-red-border: rgba(220, 38, 38, 0.45);
-  --ql-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.05);
-  --ql-shadow-modal: 0 24px 60px rgba(15, 23, 42, 0.25);
+.admin-drawer ::v-deep .v-navigation-drawer__content::-webkit-scrollbar {
+  width: 4px;
+}
+
+.admin-drawer ::v-deep .v-navigation-drawer__content::-webkit-scrollbar-thumb {
+  background: var(--ql-border-strong);
+  border-radius: 8px;
+}
+
+.admin-drawer ::v-deep .v-navigation-drawer__content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ========================================
+   RESPONSIVE
+======================================== */
+
+@media (max-width: 600px) {
+  .appbar-breadcrumb {
+    display: none;
+  }
+
+  .appbar-title {
+    font-size: 14px;
+  }
+
+  .account-btn {
+    padding: 0 4px !important;
+  }
+
+  .drawer-brand {
+    min-height: 95px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-item,
+  .nav-child,
+  .nav-group ::v-deep .v-list-group__header {
+    transition: none;
+  }
 }
 </style>
