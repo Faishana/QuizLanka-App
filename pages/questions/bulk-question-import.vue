@@ -548,21 +548,21 @@
               "
               @click="
                 !busy &&
-                !imported &&
-                !pendingConfirmation &&
-                openFilePicker()
+                  !imported &&
+                  !pendingConfirmation &&
+                  openFilePicker()
               "
               @keyup.enter="
                 !busy &&
-                !imported &&
-                !pendingConfirmation &&
-                openFilePicker()
+                  !imported &&
+                  !pendingConfirmation &&
+                  openFilePicker()
               "
               @keydown.space.prevent="
                 !busy &&
-                !imported &&
-                !pendingConfirmation &&
-                openFilePicker()
+                  !imported &&
+                  !pendingConfirmation &&
+                  openFilePicker()
               "
               @dragover.prevent="
                 dragging = !busy &&
@@ -573,9 +573,9 @@
               @drop.prevent="
                 dragging = false;
                 !busy &&
-                !imported &&
-                !pendingConfirmation &&
-                onFileDrop($event)
+                  !imported &&
+                  !pendingConfirmation &&
+                  onFileDrop($event)
               "
             >
               <div class="upload-icon">
@@ -641,9 +641,9 @@
               "
               @change="
                 !busy &&
-                !imported &&
-                !pendingConfirmation &&
-                onFileSelected($event)
+                  !imported &&
+                  !pendingConfirmation &&
+                  onFileSelected($event)
               "
             >
 
@@ -654,9 +654,9 @@
                 class="cancel-btn"
                 :disabled="
                   busy ||
-                  imported ||
-                  pendingConfirmation ||
-                  !selectedFile
+                    imported ||
+                    pendingConfirmation ||
+                    !selectedFile
                 "
                 @click="removeFile"
               >
@@ -670,9 +670,9 @@
                 :loading="previewing"
                 :disabled="
                   busy ||
-                  imported ||
-                  pendingConfirmation ||
-                  !selectedFile
+                    imported ||
+                    pendingConfirmation ||
+                    !selectedFile
                 "
                 @click="previewQuestions"
               >
@@ -1080,7 +1080,7 @@
                               class="image-replace-btn"
                               :loading="
                                 imageBusyRow === item.row_number &&
-                                imageAction === 'upload'
+                                  imageAction === 'upload'
                               "
                               :disabled="!canEditQuestionImage(item)"
                               @click="openQuestionImagePicker(item)"
@@ -1098,7 +1098,7 @@
                               color="error"
                               :loading="
                                 imageBusyRow === item.row_number &&
-                                imageAction === 'remove'
+                                  imageAction === 'remove'
                               "
                               :disabled="!canEditQuestionImage(item)"
                               @click="requestRemoveQuestionImage(item)"
@@ -1124,7 +1124,7 @@
                         <v-progress-circular
                           v-if="
                             imageBusyRow === item.row_number &&
-                            imageAction === 'upload'
+                              imageAction === 'upload'
                           "
                           indeterminate
                           size="34"
@@ -1336,7 +1336,7 @@
                   Math.max(
                     0,
                     Number(previewSummary.valid_rows || 0) -
-                    Number(previewSummary.questions_with_images || 0)
+                      Number(previewSummary.questions_with_images || 0)
                   )
                 }}
               </strong>
