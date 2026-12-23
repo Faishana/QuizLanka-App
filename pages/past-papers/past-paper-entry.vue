@@ -16,7 +16,7 @@
       </div>
 
       <div class="head-actions">
-        <v-btn outlined class="ghost-btn" @click="$router.push('/questions/past-paper-questions')">
+        <v-btn outlined class="ghost-btn" @click="$router.push('/past-papers/past-paper-questions')">
           <v-icon left size="18">
             mdi-file-document-multiple-outline
           </v-icon>
