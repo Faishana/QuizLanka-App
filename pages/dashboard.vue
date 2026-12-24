@@ -767,7 +767,24 @@ export default {
 
 <style scoped>
 .dash {
-  max-width: 1180px;
+  --ql-cyan: #22d3ee;
+  --ql-green: #34d399;
+  --ql-amber: #fbbf24;
+  --ql-violet: #a78bfa;
+  --ql-red: #fb7185;
+  --ql-slate: #94a3b8;
+  --ql-track: rgba(148, 163, 184, 0.2);
+  width: 100%;
+}
+
+/* The Vuetify theme class lives outside this scoped component. */
+.theme--light .dash {
+  --ql-cyan: #0e7490;
+  --ql-green: #059669;
+  --ql-amber: #d97706;
+  --ql-violet: #7c3aed;
+  --ql-red: #e11d48;
+  --ql-slate: #64748b;
 }
 
 /* ---------- Header ---------- */
