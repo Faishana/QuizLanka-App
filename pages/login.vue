@@ -97,13 +97,6 @@
         </v-btn>
       </v-form>
 
-      <div class="text-center mt-6 register-hint">
-        Need an admin account?
-        <nuxt-link to="/register">
-          Register
-        </nuxt-link>
-      </div>
-
       <div class="text-center footer-note">
         <v-icon size="14" color="#64748B" class="mr-1">
           mdi-shield-lock-outline
