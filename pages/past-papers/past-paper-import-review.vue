@@ -33,24 +33,12 @@
           outlined
           class="ghost-btn"
           :disabled="busy"
-          @click="$router.push('/questions/past-paper-import-history')"
+          @click="$router.push('/past-papers/past-paper-import-history')"
         >
           <v-icon left small>
             mdi-history
           </v-icon>
           Import history
-        </v-btn>
-
-        <v-btn
-          outlined
-          class="ghost-btn"
-          :disabled="busy"
-          @click="$router.push('/questions/past-paper-import')"
-        >
-          <v-icon left small>
-            mdi-arrow-left
-          </v-icon>
-          Back
         </v-btn>
       </div>
     </div>
@@ -312,13 +300,6 @@
           </v-row>
 
           <div class="section-footer mt-5">
-            <v-btn
-              outlined
-              @click="$router.push('/questions/past-paper-import-history')"
-            >
-              Import history
-            </v-btn>
-
             <v-btn
               depressed
               color="success"
@@ -3810,7 +3791,7 @@ export default {
       }
 
       this.$router.push({
-        path: '/questions/past-paper-questions',
+        path: '/past-papers/past-paper-questions',
         query: {
           id: this.importedPaperId
         }
