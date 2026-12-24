@@ -1,4 +1,3 @@
-
 <template>
   <v-app>
     <!-- =====================================
@@ -14,8 +13,10 @@
     >
       <!-- BRAND -->
       <div class="drawer-brand">
+        <!-- Dark mode uses logo1, light mode uses logo2 -->
         <v-img
-          src="/logo/quizlanka-logo1.png"
+          :key="logoSrc"
+          :src="logoSrc"
           max-width="205"
           height="58"
           contain
@@ -534,6 +535,13 @@ export default {
       return this.$vuetify.theme.dark
     },
 
+    // Dark mode uses logo1, light mode uses logo2.
+    logoSrc () {
+      return this.isDark
+        ? '/logo/quizlanka-logo1.png'
+        : '/logo/quizlanka-logo2.png'
+    },
+
     adminName () {
       const auth = this.$store.state.auth || {}
 
@@ -792,6 +800,21 @@ export default {
 }
 </script>
 
+<!--
+  Global layout fixes (not scoped, so they also reach the pages).
+  1. Sticky side panels on pages sit below the top bar instead of under it.
+  2. scrollIntoView() on pages no longer hides the target under the top bar.
+-->
+<style>
+html {
+  scroll-padding-top: 80px;
+}
+
+.admin-main .sidebar {
+  top: 80px !important;
+}
+</style>
+
 <style scoped>
 /* ========================================
    SIDEBAR BASE
@@ -809,7 +832,7 @@ export default {
   justify-content: center;
   min-height: 105px;
   padding: 14px 18px;
-  background: var(--ql-appbar);
+  background: transparent;
 }
 
 .brand-caption {
@@ -1105,11 +1128,21 @@ export default {
 
 /* ========================================
    TOP APP BAR
+   Always solid, so page content never shows
+   through it while scrolling.
 ======================================== */
 
 .admin-appbar {
-  background: var(--ql-appbar) !important;
-  border-bottom: 1px solid var(--ql-border) !important;
+  z-index: 6 !important;
+  border-bottom: 1px solid var(--ql-border, rgba(148, 163, 184, 0.2)) !important;
+}
+
+.admin-appbar.theme--dark {
+  background: #0B1120 !important;
+}
+
+.admin-appbar.theme--light {
+  background: #FFFFFF !important;
 }
 
 .appbar-page {

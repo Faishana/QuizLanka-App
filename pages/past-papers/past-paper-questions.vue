@@ -38,7 +38,6 @@
         >
           View All Past Papers
         </v-btn>
-
       </div>
     </div>
 
@@ -427,12 +426,30 @@
                 <span>Question image could not be loaded.</span>
               </div>
 
+              <!-- Multiple Accepted Answers -->
+              <div
+                v-if="getAcceptedAnswers(question).length > 1"
+                class="accepted-answers-info mb-3"
+              >
+                <v-icon left size="18" color="var(--ql-green-text)">
+                  mdi-check-all
+                </v-icon>
+
+                <span>
+                  {{ getAcceptedAnswers(question).length }} accepted answers
+                  — {{ getAcceptedAnswers(question).join(', ') }}
+                </span>
+              </div>
+
+              <!-- Options -->
               <div class="options-grid">
                 <div
                   v-for="option in question.options"
                   :key="option.id"
                   class="quiz-option"
-                  :class="{ 'correct-option': option.option_key === question.correct_answer }"
+                  :class="{
+                    'correct-option': isCorrectOption(question, option.option_key)
+                  }"
                 >
                   <div class="option-key">
                     {{ option.option_key }}
@@ -443,7 +460,7 @@
                   </div>
 
                   <v-icon
-                    v-if="option.option_key === question.correct_answer"
+                    v-if="isCorrectOption(question, option.option_key)"
                     size="18"
                     color="var(--ql-green-text)"
                   >
@@ -800,6 +817,41 @@ export default {
       }
     },
 
+    getAcceptedAnswers (question) {
+      let answers = question.accepted_answers
+
+      // Handle JSON string responses
+      if (typeof answers === 'string') {
+        try {
+          answers = JSON.parse(answers)
+        } catch (error) {
+          answers = []
+        }
+      }
+
+      // Use accepted answers when available
+      if (Array.isArray(answers) && answers.length > 0) {
+        const validAnswers = answers
+          .map(answer => String(answer).trim().toUpperCase())
+          .filter(answer => ['A', 'B', 'C', 'D', 'E'].includes(answer))
+
+        if (validAnswers.length > 0) {
+          return [...new Set(validAnswers)]
+        }
+      }
+
+      // Fallback for existing single-answer questions
+      return question.correct_answer
+        ? [String(question.correct_answer).trim().toUpperCase()]
+        : []
+    },
+
+    isCorrectOption (question, optionKey) {
+      return this.getAcceptedAnswers(question).includes(
+        String(optionKey).trim().toUpperCase()
+      )
+    },
+
     viewAllPastPapers () {
       this.$router.push({
         path: '/past-papers/past-paper-questions'
@@ -1123,6 +1175,19 @@ export default {
 .refresh-btn { color: var(--ql-accent) !important; }
 .danger-btn { background: var(--ql-red) !important; color: #fff !important; font-weight: 700; letter-spacing: 0; text-transform: none; }
 .v-btn:focus-visible { outline: 2px solid var(--ql-accent); outline-offset: 2px; }
+
+.accepted-answers-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.20);
+  color: var(--ql-green-text);
+  font-size: 12px;
+  font-weight: 600;
+}
 
 /* ---------- Stats ---------- */
 .stat-card {
