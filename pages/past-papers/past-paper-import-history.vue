@@ -1466,7 +1466,7 @@ export default {
       }
 
       this.$router.push({
-        path: '/questions/past-paper-import-review',
+        path: '/past-papers/past-paper-import-review',
         query: {
           id: batch.id
         }

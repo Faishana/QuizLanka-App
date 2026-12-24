@@ -19,12 +19,26 @@
           Question bank
         </v-btn>
 
-        <v-btn class="create-btn" @click="$router.push('/past-papers/past-paper-entry')">
+        <v-btn
+          outlined
+          class="create-btn"
+          @click="$router.push('/past-papers/past-paper-entry')"
+        >
           <v-icon left size="18">
             mdi-plus
           </v-icon>
           Add past paper
         </v-btn>
+
+        <v-btn
+          v-if="routePaperId"
+          outlined
+          class="ghost-btn"
+          @click="viewAllPastPapers"
+        >
+          View All Past Papers
+        </v-btn>
+
       </div>
     </div>
 
@@ -588,6 +602,10 @@ export default {
   },
 
   computed: {
+    routePaperId () {
+      return this.$route.query.id || null
+    },
+
     latestYear () {
       if (!this.pastPapers.length) {
         return null
@@ -618,6 +636,13 @@ export default {
         { label: 'Questions on this page', value: this.totalQuestions, icon: 'mdi-help-circle-outline', cls: 'violet' },
         { label: 'Latest year on this page', value: this.latestYear || '–', icon: 'mdi-calendar-range', cls: 'amber' }
       ]
+    }
+  },
+
+  watch: {
+    '$route.query.id' () {
+      this.pagination.currentPage = 1
+      this.loadPastPapers()
     }
   },
 
@@ -668,6 +693,44 @@ export default {
       this.loading = true
 
       try {
+        // =====================================================
+        // LOAD SINGLE PAPER WHEN ID EXISTS IN URL
+        // =====================================================
+        if (this.routePaperId) {
+          const response = await this.$axios.get(
+            `/admin/past-papers/${encodeURIComponent(this.routePaperId)}`
+          )
+
+          const data = response.data
+
+          if (!data.success || !data.data) {
+            throw new Error(
+              data.message || 'Unable to load past paper.'
+            )
+          }
+
+          const paper = data.data
+
+          this.pastPapers = [paper]
+
+          this.totalPapers = 1
+
+          this.totalQuestions = Number(
+            paper.total_questions ??
+            (paper.questions || []).length
+          )
+
+          this.pagination.currentPage = 1
+          this.pagination.lastPage = 1
+          this.pagination.perPage = 20
+          this.pagination.total = 1
+
+          return
+        }
+
+        // =====================================================
+        // LOAD ALL PAST PAPERS
+        // =====================================================
         const params = {
           page: this.pagination.currentPage
         }
@@ -688,36 +751,59 @@ export default {
           params.medium = this.filters.medium
         }
 
-        const response = await this.$axios.get('/admin/past-papers', {
-          params
-        })
+        const response = await this.$axios.get(
+          '/admin/past-papers',
+          { params }
+        )
 
         const data = response.data
 
         if (!data.success) {
-          throw new Error(data.message || 'Unable to load past papers.')
+          throw new Error(
+            data.message || 'Unable to load past papers.'
+          )
         }
 
         const result = data.data || {}
 
         this.pastPapers = result.data || []
 
-        this.totalPapers = result.total || this.pastPapers.length
+        this.totalPapers =
+          result.total || this.pastPapers.length
 
         this.totalQuestions = this.pastPapers.reduce(
-          (total, paper) => total + Number(paper.total_questions || 0),
+          (total, paper) =>
+            total + Number(paper.total_questions || 0),
           0
         )
 
         this.pagination.currentPage = result.current_page || 1
         this.pagination.lastPage = result.last_page || 1
         this.pagination.perPage = result.per_page || 20
-        this.pagination.total = result.total || this.pastPapers.length
+        this.pagination.total =
+          result.total || this.pastPapers.length
       } catch (error) {
-        this.handleApiError(error, 'Unable to load past papers.')
+        this.pastPapers = []
+        this.totalPapers = 0
+        this.totalQuestions = 0
+
+        this.pagination.currentPage = 1
+        this.pagination.lastPage = 1
+        this.pagination.total = 0
+
+        this.handleApiError(
+          error,
+          'Unable to load past papers.'
+        )
       } finally {
         this.loading = false
       }
+    },
+
+    viewAllPastPapers () {
+      this.$router.push({
+        path: '/past-papers/past-paper-questions'
+      })
     },
 
     // =====================================================
