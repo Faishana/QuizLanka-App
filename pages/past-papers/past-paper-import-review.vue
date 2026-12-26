@@ -339,7 +339,7 @@
           outlined
           color="error"
           class="mt-3"
-          @click="$router.push('/questions/past-paper-import-history')"
+          @click="$router.push('/past-papers/past-paper-import-history')"
         >
           View import history
         </v-btn>
@@ -504,7 +504,7 @@
 
               <v-row dense>
                 <!-- SCHOOL GRADE -->
-                <v-col v-if="!isGov" cols="12" md="4">
+                <v-col v-if="!isGov" cols="12" md="6">
                   <v-select
                     v-model="config.grade_id"
                     :items="filteredGrades"
@@ -519,23 +519,8 @@
                   />
                 </v-col>
 
-                <!-- A/L STREAM -->
-                <v-col v-if="isAl" cols="12" md="4">
-                  <v-select
-                    v-model="config.al_stream"
-                    :items="streams"
-                    label="A/L stream *"
-                    outlined
-                    dense
-                    hide-details
-                    class="dark-field"
-                    :disabled="!config.grade_id"
-                    @change="onStreamChange"
-                  />
-                </v-col>
-
                 <!-- SCHOOL SUBJECT -->
-                <v-col v-if="!isGov" cols="12" md="4">
+                <v-col v-if="!isGov" cols="12" md="6">
                   <v-autocomplete
                     v-model="config.subject_id"
                     :items="subjects"
@@ -547,10 +532,68 @@
                     hide-details
                     class="dark-field"
                     :loading="loadingSubjects"
-                    :disabled="!config.grade_id ||
-                      (isAl && !config.al_stream) ||
-                      loadingSubjects"
+                    :disabled="!config.grade_id || loadingSubjects"
+                    @change="onSubjectChange"
                   />
+                </v-col>
+
+                <!-- AUTOMATIC A/L STREAM ASSIGNMENT -->
+                <v-col
+                  v-if="isAl && config.subject_id && !loadingSubjects"
+                  cols="12"
+                >
+                  <div class="auto-stream-panel">
+                    <div class="d-flex align-center mb-3">
+                      <v-icon color="cyan" size="22" class="mr-2">
+                        mdi-source-branch
+                      </v-icon>
+
+                      <div class="group-title">
+                        Applicable A/L streams
+                      </div>
+
+                      <v-spacer />
+
+                      <span class="auto-stream-label">
+                        Automatic
+                      </span>
+                    </div>
+
+                    <template v-if="applicableAlStreams.length">
+                      <div class="auto-stream-chips">
+                        <v-chip
+                          v-for="stream in applicableAlStreams"
+                          :key="stream"
+                          small
+                          outlined
+                          color="cyan"
+                        >
+                          <v-icon left small>
+                            mdi-check-circle-outline
+                          </v-icon>
+
+                          {{ streamName(stream) }}
+                        </v-chip>
+                      </div>
+
+                      <div class="muted mt-3">
+                        This paper will be assigned to all applicable streams
+                        of the selected subject. No separate import is required.
+                      </div>
+                    </template>
+
+                    <v-alert
+                      v-else
+                      type="warning"
+                      text
+                      dense
+                      class="mb-0"
+                    >
+                      Applicable streams could not be determined from the
+                      subject data. Save the configuration to validate the
+                      subject's stream assignments.
+                    </v-alert>
+                  </div>
                 </v-col>
 
                 <!-- GOVERNMENT EXAM -->
@@ -1505,6 +1548,34 @@
               <v-spacer />
               <strong>{{ config.time_limit_minutes }} min</strong>
             </div>
+
+            <div
+              v-if="isAl"
+              class="checklist-row flex-wrap"
+            >
+              <span>Applicable A/L streams</span>
+
+              <v-spacer />
+
+              <div class="auto-stream-chips">
+                <v-chip
+                  v-for="stream in config.al_streams"
+                  :key="stream"
+                  color="cyan"
+                  small
+                  outlined
+                >
+                  {{ streamName(stream) }}
+                </v-chip>
+
+                <span
+                  v-if="!config.al_streams.length"
+                  class="muted"
+                >
+                  Assigned by server
+                </span>
+              </div>
+            </div>
           </div>
 
           <v-alert
@@ -1528,6 +1599,11 @@
             <div class="mt-2">
               Editing and cancellation will be disabled while
               the background import is running.
+            </div>
+
+            <div v-if="isAl" class="mt-2">
+              A single past paper will be created for all applicable
+              streams of the selected subject.
             </div>
           </v-alert>
         </v-card-text>
@@ -1787,7 +1863,7 @@
             <v-btn
               outlined
               color="error"
-              @click="$router.push('/questions/past-paper-import-history')"
+              @click="$router.push('/past-papers/past-paper-import-history')"
             >
               Import history
             </v-btn>
@@ -1832,6 +1908,7 @@ const emptyConfig = () => ({
   subject_id: null,
   government_exam_subject_id: null,
   al_stream: null,
+  al_streams: [],
   title: '',
   year: null,
   medium: 'si',
@@ -2035,6 +2112,65 @@ export default {
       return this.config.examination_category === 'al'
     },
 
+    selectedSubject () {
+      return this.subjects.find(subject =>
+        Number(subject.id) === Number(this.config.subject_id)
+      ) || null
+    },
+
+    applicableAlStreams () {
+      if (!this.isAl || !this.config.subject_id) {
+        return []
+      }
+
+      const subject = this.selectedSubject
+
+      if (subject) {
+        // Prefer the exact grade-specific assignment.
+        const grades = Array.isArray(subject.grades)
+          ? subject.grades
+          : []
+
+        const assignment = grades.find(grade =>
+          Number(grade.id) === Number(this.config.grade_id)
+        )
+
+        if (assignment) {
+          return this.normalizeStreams(
+            assignment.al_streams
+          )
+        }
+
+        // Support grade-specific pivot responses.
+        if (
+          subject.pivot &&
+          Number(subject.pivot.grade_id) ===
+            Number(this.config.grade_id)
+        ) {
+          return this.normalizeStreams(
+            subject.pivot.al_streams
+          )
+        }
+      }
+
+      // Use the saved backend configuration when the
+      // grade and subject have not changed.
+      const saved = this.batch &&
+        this.batch.paper_configuration
+
+      if (
+        saved &&
+        Number(saved.grade_id) ===
+          Number(this.config.grade_id) &&
+        Number(saved.subject_id) ===
+          Number(this.config.subject_id)
+      ) {
+        return this.normalizeStreams(saved.al_streams)
+      }
+
+      return []
+    },
+
     filteredGrades () {
       const category =
         this.config.examination_category === 'scholarship'
@@ -2122,8 +2258,7 @@ export default {
         ) &&
         this.subjects.some(item =>
           Number(item.id) === Number(q.subject_id)
-        ) &&
-        (!this.isAl || q.al_stream)
+        )
       )
     },
 
@@ -2709,7 +2844,11 @@ export default {
           ? metadata.instructions.join('\n')
           : metadata.instructions || '',
 
-        ...saved
+        ...saved,
+
+        al_streams: this.normalizeStreams(
+          saved.al_streams
+        )
       }
 
       this.governmentExamId = null
@@ -2734,6 +2873,38 @@ export default {
        CLASSIFICATION DROPDOWNS
     ========================== */
 
+    normalizeStreams (value) {
+      let streams = value
+
+      if (typeof streams === 'string') {
+        try {
+          streams = JSON.parse(streams)
+        } catch (error) {
+          return []
+        }
+      }
+
+      if (!Array.isArray(streams)) {
+        return []
+      }
+
+      const allowed = this.streams.map(item => item.value)
+
+      return [...new Set(
+        streams.filter(stream =>
+          allowed.includes(stream)
+        )
+      )]
+    },
+
+    streamName (value) {
+      const stream = this.streams.find(item =>
+        item.value === value
+      )
+
+      return stream ? stream.text : value
+    },
+
     async loadGrades () {
       this.grades = await this.loadAllPages('/admin/grades')
     },
@@ -2746,8 +2917,7 @@ export default {
 
       if (
         this.isGov ||
-        !this.config.grade_id ||
-        (this.isAl && !this.config.al_stream)
+        !this.config.grade_id
       ) {
         return
       }
@@ -2758,20 +2928,32 @@ export default {
         const response = await loadGradeSubjects(
           this.$axios,
           this.config.grade_id,
-          this.isAl ? this.config.al_stream : null
+          null
         )
 
-        if (requestId !== this.subjectRequestId) {
+        if (
+          this.destroyed ||
+          requestId !== this.subjectRequestId
+        ) {
           return
         }
 
         this.subjects = this.extractRows(response)
       } catch (error) {
-        if (requestId === this.subjectRequestId) {
-          this.handleError(error, 'Unable to load subjects.')
+        if (
+          !this.destroyed &&
+          requestId === this.subjectRequestId
+        ) {
+          this.handleError(
+            error,
+            'Unable to load subjects.'
+          )
         }
       } finally {
-        if (requestId === this.subjectRequestId) {
+        if (
+          !this.destroyed &&
+          requestId === this.subjectRequestId
+        ) {
           this.loadingSubjects = false
         }
       }
@@ -2826,6 +3008,7 @@ export default {
       this.config.grade_id = null
       this.config.subject_id = null
       this.config.al_stream = null
+      this.config.al_streams = []
       this.config.government_exam_subject_id = null
 
       this.governmentExamId = null
@@ -2844,14 +3027,15 @@ export default {
 
     onGradeChange () {
       this.config.al_stream = null
+      this.config.al_streams = []
       this.config.subject_id = null
 
       this.loadSubjects()
     },
 
-    onStreamChange () {
-      this.config.subject_id = null
-      this.loadSubjects()
+    onSubjectChange () {
+      this.config.al_stream = null
+      this.config.al_streams = []
     },
 
     onGovernmentExamChange () {
@@ -2881,23 +3065,24 @@ export default {
           ? q.government_exam_subject_id || null
           : null,
 
-        al_stream: this.isAl
-          ? q.al_stream || null
-          : null,
-
         title: String(q.title || '').trim(),
+
         year: Number(q.year),
+
         medium: q.medium,
 
         paper_number: q.paper_number
           ? Number(q.paper_number)
           : null,
 
-        paper_code: String(q.paper_code || '').trim() || null,
+        paper_code:
+          String(q.paper_code || '').trim() || null,
 
-        time_limit_minutes: Number(q.time_limit_minutes),
+        time_limit_minutes:
+          Number(q.time_limit_minutes),
 
-        instructions: String(q.instructions || '').trim() || null
+        instructions:
+          String(q.instructions || '').trim() || null
       }
     },
 
@@ -2926,7 +3111,11 @@ export default {
 
         this.config = {
           ...this.config,
-          ...response.data.paper_configuration
+          ...response.data.paper_configuration,
+
+          al_streams: this.normalizeStreams(
+            response.data.paper_configuration.al_streams
+          )
         }
 
         this.savedConfigFingerprint = JSON.stringify(
@@ -3842,7 +4031,7 @@ export default {
       }
 
       if (cancelled) {
-        this.$router.push('/questions/past-paper-import-history')
+        this.$router.push('/past-papers/past-paper-import-history')
       }
     },
 
@@ -3919,6 +4108,43 @@ export default {
   }
 }
 </script>
+
+<style scoped>
+/* =========================
+   AUTOMATIC STREAM ASSIGNMENT
+========================== */
+
+.auto-stream-panel {
+  padding: 16px;
+  border: 1px solid rgba(34, 211, 238, 0.18);
+  background: rgba(34, 211, 238, 0.04);
+  border-radius: 10px;
+}
+
+.auto-stream-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.auto-stream-label {
+  color: var(--ql-accent, #22d3ee);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.auto-stream-panel .muted {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.auto-stream-panel .v-chip {
+  font-weight: 500;
+}
+</style>
 
 <style scoped>
 .past-paper-review-page,
