@@ -1408,18 +1408,9 @@ export default {
           )
         }
 
-        const savedSubject = response.data.data
-
-        // Automatically display newly created subjects.
+        // Reset filters after creating a new subject.
         if (!this.isEdit) {
-          this.filterCategoryId = null
-          this.filterExamId = null
-
-          this.search = (
-            savedSubject && savedSubject.name
-          ) || this.form.translations.en.name.trim()
-
-          this.tablePage = 1
+          this.clearFilters()
         }
 
         this.notify(
