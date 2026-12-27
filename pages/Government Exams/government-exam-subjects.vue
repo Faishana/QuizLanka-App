@@ -46,9 +46,25 @@
         </div>
 
         <div class="toolbar-right">
+          <!-- Category filter -->
+          <v-select
+            v-model="filterCategoryId"
+            :items="categories"
+            item-text="name"
+            item-value="id"
+            placeholder="All categories"
+            prepend-inner-icon="mdi-shape-outline"
+            outlined
+            dense
+            clearable
+            hide-details
+            class="dark-field category-field"
+          />
+
+          <!-- Government exam filter -->
           <v-select
             v-model="filterExamId"
-            :items="exams"
+            :items="availableFilterExams"
             item-text="name"
             item-value="id"
             placeholder="All government exams"
@@ -58,29 +74,31 @@
             clearable
             hide-details
             class="dark-field exam-field"
-            @change="loadSubjects"
           />
 
+          <!-- Search -->
           <v-text-field
             v-model="search"
-            placeholder="Search subjects, then press Enter"
+            placeholder="Search subjects"
             prepend-inner-icon="mdi-magnify"
             outlined
             dense
             clearable
             hide-details
             class="dark-field search-field"
-            @keyup.enter="loadSubjects"
-            @click:clear="onSearchCleared"
           />
 
+          <!-- Refresh -->
           <v-btn
             outlined
             class="search-btn"
             :loading="loading"
-            @click="loadSubjects"
+            @click="refreshData"
           >
-            Search
+            <v-icon left size="18">
+              mdi-refresh
+            </v-icon>
+            Refresh
           </v-btn>
         </div>
       </div>
@@ -88,10 +106,15 @@
       <!-- ============ TABLE ============ -->
       <v-data-table
         :headers="headers"
-        :items="subjects"
+        :items="filteredSubjects"
+        :page.sync="tablePage"
         :loading="loading"
         :items-per-page="15"
-        :footer-props="{ itemsPerPageOptions: [15, 30, 50], itemsPerPageText: 'Subjects per page' }"
+        item-key="id"
+        :footer-props="{
+          itemsPerPageOptions: [15, 30, 50],
+          itemsPerPageText: 'Subjects per page'
+        }"
         loading-text="Loading subjects…"
         class="dark-table"
       >
@@ -144,7 +167,24 @@
 
         <!-- Multiple Exams Assigned -->
         <template #item.exams="{ item }">
-          <div v-if="item.exams && item.exams.length" class="exam-list">
+          <div
+            v-if="item.exams && item.exams.length"
+            class="exam-list"
+          >
+            <div class="assigned-exam-count mb-2">
+              <v-icon size="15" class="mr-1">
+                mdi-book-multiple-outline
+              </v-icon>
+
+              {{ item.exams_count != null
+                ? item.exams_count
+                : item.exams.length }}
+
+              {{ item.exams.length === 1
+                ? 'exam assigned'
+                : 'exams assigned' }}
+            </div>
+
             <div
               v-for="exam in item.exams"
               :key="exam.id"
@@ -154,7 +194,10 @@
                 {{ exam.name }}
               </div>
 
-              <div v-if="exam.category" class="cell-sub">
+              <div
+                v-if="exam.category"
+                class="cell-sub"
+              >
                 {{ exam.category.name }}
               </div>
             </div>
@@ -175,10 +218,19 @@
 
         <!-- Questions count -->
         <template #item.questions_count="{ item }">
-          <span class="q-chip" :class="{ zero: !item.questions_count }">
-            <v-icon size="14">mdi-help-circle-outline</v-icon>
-            {{ item.questions_count || 0 }}
-            {{ (item.questions_count || 0) === 1 ? 'question' : 'questions' }}
+          <span
+            class="q-chip"
+            :class="{ zero: !Number(item.questions_count) }"
+          >
+            <v-icon size="14">
+              mdi-help-circle-outline
+            </v-icon>
+
+            {{ Number(item.questions_count || 0).toLocaleString() }}
+
+            {{ Number(item.questions_count) === 1
+              ? 'question'
+              : 'questions' }}
           </span>
         </template>
 
@@ -241,27 +293,52 @@
         <template #no-data>
           <div class="empty-state">
             <v-icon size="44" color="var(--ql-faint)">
-              mdi-book-open-page-variant-outline
+              {{
+                filterCategoryId || filterExamId || search
+                  ? 'mdi-magnify-close'
+                  : 'mdi-book-open-page-variant-outline'
+              }}
             </v-icon>
+
             <div class="empty-title">
-              {{ filterExamId || search ? 'No subjects match your filters' : 'No subjects yet' }}
+              {{
+                filterCategoryId || filterExamId || search
+                  ? 'No subjects match your filters'
+                  : 'No subjects yet'
+              }}
             </div>
+
             <div class="empty-text">
-              {{ filterExamId || search ? 'Try a different exam or search term.' : 'Add the first subject for a government exam.' }}
+              {{
+                filterCategoryId || filterExamId || search
+                  ? 'Try a different category, exam or search term.'
+                  : 'Add the first subject for a government exam.'
+              }}
             </div>
+
             <v-btn
-              v-if="filterExamId || search"
+              v-if="filterCategoryId || filterExamId || search"
               small
               text
               class="cancel-btn mt-2"
               @click="clearFilters"
             >
+              <v-icon left size="18">
+                mdi-filter-remove-outline
+              </v-icon>
+
               Clear filters
             </v-btn>
-            <v-btn v-else class="create-btn mt-4" @click="openCreateDialog">
+
+            <v-btn
+              v-else
+              class="create-btn mt-4"
+              @click="openCreateDialog"
+            >
               <v-icon left size="18">
                 mdi-plus
               </v-icon>
+
               Add subject
             </v-btn>
           </div>
@@ -656,9 +733,21 @@ export default {
 
       subjects: [],
       exams: [],
+      categories: [],
 
+      filterCategoryId: null,
       filterExamId: null,
       search: '',
+
+      tablePage: 1,
+
+      subjectStats: {
+        total_subjects: 0,
+        active_subjects: 0,
+        inactive_subjects: 0,
+        total_exams: 0,
+        total_questions: 0
+      },
 
       // === EXAM PICKER (inline, searchable, multi-select) ===
       examMenu: false,
@@ -697,59 +786,204 @@ export default {
   },
 
   computed: {
+    // Actual database statistics.
     stats () {
-      const total = this.subjects.length
-      const active = this.subjects.filter(s => s.is_active).length
-      const questions = this.subjects.reduce(
-        (sum, s) => sum + (Number(s.questions_count) || 0),
-        0
-      )
       return [
-        { label: 'Subjects', value: total, icon: 'mdi-book-multiple-outline', cls: 'blue' },
-        { label: 'Active', value: active, icon: 'mdi-check-circle-outline', cls: 'green' },
-        { label: 'Questions in these subjects', value: questions, icon: 'mdi-help-circle-outline', cls: 'violet' }
+        {
+          label: 'Subjects',
+          value: Number(
+            this.subjectStats.total_subjects || 0
+          ).toLocaleString(),
+          icon: 'mdi-book-multiple-outline',
+          cls: 'blue'
+        },
+        {
+          label: 'Active',
+          value: Number(
+            this.subjectStats.active_subjects || 0
+          ).toLocaleString(),
+          icon: 'mdi-check-circle-outline',
+          cls: 'green'
+        },
+        {
+          label: 'Total questions',
+          value: Number(
+            this.subjectStats.total_questions || 0
+          ).toLocaleString(),
+          icon: 'mdi-help-circle-outline',
+          cls: 'violet'
+        }
       ]
     },
 
+    // Exams available in the toolbar filter.
+    availableFilterExams () {
+      if (!this.filterCategoryId) {
+        return this.exams
+      }
+
+      return this.exams.filter((exam) => {
+        const categoryId = exam.category_id ||
+          (exam.category && exam.category.id)
+
+        return Number(categoryId) ===
+          Number(this.filterCategoryId)
+      })
+    },
+
+    // Filter the complete subjects list.
+    filteredSubjects () {
+      let items = this.subjects
+
+      // Category and exam filters.
+      if (this.filterCategoryId || this.filterExamId) {
+        items = items.filter((subject) => {
+          const assignedExams = subject.exams || []
+
+          return assignedExams.some((exam) => {
+            const categoryId = exam.category_id ||
+              (exam.category && exam.category.id)
+
+            const matchesCategory =
+              !this.filterCategoryId ||
+              Number(categoryId) ===
+                Number(this.filterCategoryId)
+
+            const matchesExam =
+              !this.filterExamId ||
+              Number(exam.id) ===
+                Number(this.filterExamId)
+
+            return matchesCategory && matchesExam
+          })
+        })
+      }
+
+      // Multilingual search.
+      const q = String(this.search || '')
+        .toLowerCase()
+        .trim()
+
+      if (q) {
+        items = items.filter((subject) => {
+          const translationNames = (
+            subject.translations || []
+          ).map(translation => translation.name)
+
+          const examNames = (
+            subject.exams || []
+          ).map(exam => exam.name)
+
+          const categoryNames = (
+            subject.exams || []
+          ).map(exam =>
+            exam.category && exam.category.name
+          )
+
+          return [
+            subject.name,
+            subject.slug,
+            ...translationNames,
+            ...examNames,
+            ...categoryNames
+          ].some(value =>
+            String(value || '')
+              .toLowerCase()
+              .includes(q)
+          )
+        })
+      }
+
+      return items
+    },
+
+    // Search inside the create/edit exam picker.
     filteredExams () {
-      const search = (this.examSearch || '').toLowerCase()
-      return this.exams.filter(exam =>
-        (exam.name || '').toLowerCase().includes(search)
-      )
+      const q = String(this.examSearch || '')
+        .toLowerCase()
+        .trim()
+
+      if (!q) {
+        return this.exams
+      }
+
+      return this.exams.filter((exam) => {
+        const translations = (
+          exam.translations || []
+        ).map(translation => translation.name)
+
+        return [
+          exam.name,
+          exam.slug,
+          exam.exam_type,
+          exam.category && exam.category.name,
+          ...translations
+        ].some(value =>
+          String(value || '')
+            .toLowerCase()
+            .includes(q)
+        )
+      })
     },
 
     selectedExamNames () {
-      if (!this.form.government_exam_ids || this.form.government_exam_ids.length === 0) {
-        return ''
-      }
-      return this.exams
-        .filter(exam =>
-          this.form.government_exam_ids.includes(Number(exam.id))
-        )
+      return this.selectedExams
         .map(exam => exam.name)
         .join(', ')
     },
 
     selectedExams () {
-      const ids = this.form.government_exam_ids || []
-      return this.exams.filter(exam => ids.includes(Number(exam.id)))
+      const ids = (
+        this.form.government_exam_ids || []
+      ).map(Number)
+
+      return this.exams.filter(exam =>
+        ids.includes(Number(exam.id))
+      )
     },
 
     selectedSummary () {
-      const count = (this.form.government_exam_ids || []).length
-      if (!count) { return '' }
-      if (count === 1 && this.selectedExams.length === 1) { return this.selectedExams[0].name }
+      const count = (
+        this.form.government_exam_ids || []
+      ).length
+
+      if (!count) {
+        return ''
+      }
+
+      if (
+        count === 1 &&
+        this.selectedExams.length === 1
+      ) {
+        return this.selectedExams[0].name
+      }
+
       return `${count} exams selected`
     },
 
     examError () {
-      return this.examSubmitAttempted && (this.form.government_exam_ids || []).length === 0
+      return this.examSubmitAttempted &&
+        (this.form.government_exam_ids || []).length === 0
+    }
+  },
+
+  watch: {
+    filterCategoryId () {
+      this.filterExamId = null
+      this.tablePage = 1
+    },
+
+    filterExamId () {
+      this.tablePage = 1
+    },
+
+    search () {
+      this.tablePage = 1
     }
   },
 
   mounted () {
-    this.loadExams()
-    this.loadSubjects()
+    this.refreshData()
   },
 
   beforeDestroy () {
@@ -779,64 +1013,141 @@ export default {
       return Boolean(translation.name && translation.name.trim())
     },
 
-    onSearchCleared () {
-      this.$nextTick(() => {
-        this.search = ''
-        this.loadSubjects()
-      })
-    },
-
     clearFilters () {
+      this.filterCategoryId = null
       this.filterExamId = null
       this.search = ''
-      this.loadSubjects()
+      this.tablePage = 1
+    },
+
+    async refreshData () {
+      await Promise.all([
+        this.loadExams(),
+        this.loadSubjects()
+      ])
     },
 
     async loadExams () {
       try {
-        const response = await this.$axios.get('/admin/government-exams')
+        const response = await this.$axios.get(
+          '/admin/government-exams',
+          {
+            params: {
+              all: 1
+            }
+          }
+        )
+
         const result = response.data.data
 
+        // Load every government exam.
         this.exams = Array.isArray(result)
           ? result
           : (result && Array.isArray(result.data))
             ? result.data
             : []
+
+        // Build category options from government exams.
+        const categoryMap = new Map()
+
+        this.exams.forEach((exam) => {
+          if (exam.category && exam.category.id) {
+            categoryMap.set(
+              Number(exam.category.id),
+              {
+                id: Number(exam.category.id),
+                name: exam.category.name
+              }
+            )
+          }
+        })
+
+        this.categories = Array.from(
+          categoryMap.values()
+        ).sort((a, b) =>
+          String(a.name || '').localeCompare(
+            String(b.name || '')
+          )
+        )
       } catch (error) {
-        console.error('Failed to load Government Exams:', error.response || error)
-        this.notify('error', 'Failed to load Government Exams')
+        console.error(
+          'Failed to load Government Exams:',
+          error.response || error
+        )
+
+        this.notify(
+          'error',
+          'Failed to load Government Exams'
+        )
       }
     },
 
     async loadSubjects () {
+      this.loading = true
+
       try {
-        this.loading = true
-
-        const params = {}
-
-        if (this.filterExamId) {
-          params.government_exam_id = this.filterExamId
-        }
-
-        if (this.search && this.search.trim()) {
-          params.search = this.search.trim()
-        }
-
         const response = await this.$axios.get(
           '/admin/government-exam-subjects',
-          { params }
+          {
+            params: {
+              all: 1
+            }
+          }
         )
 
         const result = response.data.data
+        const stats = response.data.stats || {}
 
+        // Load all government exam subjects.
         this.subjects = Array.isArray(result)
           ? result
           : (result && Array.isArray(result.data))
             ? result.data
             : []
+
+        // Actual database statistics.
+        this.subjectStats = {
+          total_subjects:
+            stats.total_subjects ??
+            result?.total ??
+            this.subjects.length,
+
+          active_subjects:
+            stats.active_subjects ??
+            this.subjects.filter(
+              subject => subject.is_active
+            ).length,
+
+          inactive_subjects:
+            stats.inactive_subjects ??
+            this.subjects.filter(
+              subject => !subject.is_active
+            ).length,
+
+          total_exams:
+            stats.total_exams ??
+            this.exams.length,
+
+          total_questions:
+            stats.total_questions ??
+            this.subjects.reduce(
+              (sum, subject) =>
+                sum + Number(
+                  subject.questions_count || 0
+                ),
+              0
+            )
+        }
       } catch (error) {
-        console.error('Failed to load subjects:', error.response || error)
-        this.notify('error', 'Failed to load Government Exam Subjects')
+        console.error(
+          'Failed to load subjects:',
+          error.response || error
+        )
+
+        this.notify(
+          'error',
+          'Failed to load Government Exam Subjects'
+        )
       } finally {
         this.loading = false
       }
@@ -967,13 +1278,17 @@ export default {
         }
       })
 
-      // Load assigned government exams (prefer exams array, fall back to id)
+      // Load assigned government exams (prefer pivot exams array)
       let assignedExamIds = []
 
-      if (Array.isArray(subject.exams) && subject.exams.length) {
-        assignedExamIds = subject.exams.map(exam => Number(exam.id))
+      if (Array.isArray(subject.exams)) {
+        assignedExamIds = subject.exams.map(
+          exam => Number(exam.id)
+        )
       } else if (subject.government_exam_id) {
-        assignedExamIds = [Number(subject.government_exam_id)]
+        assignedExamIds = [
+          Number(subject.government_exam_id)
+        ]
       }
 
       this.tempExamIds = [...assignedExamIds]
@@ -1008,16 +1323,30 @@ export default {
     },
 
     async saveSubject () {
-      const formValid = this.$refs.subjectForm.validate()
-      const examsValid = (this.form.government_exam_ids || []).length > 0
+      // Apply pending exam selections before saving.
+      if (this.examMenu) {
+        this.confirmExamSelection()
+      }
 
       this.examSubmitAttempted = true
 
+      const formValid = this.$refs.subjectForm.validate()
+
+      const examsValid = (
+        this.form.government_exam_ids || []
+      ).length > 0
+
+      const enName = String(
+        this.form.translations.en.name || ''
+      ).trim()
+
+      if (!enName) {
+        this.languageTab = 0
+        this.notify('error', 'English subject name is required')
+        return
+      }
+
       if (!formValid || !examsValid) {
-        const enName = this.form.translations.en.name
-        if (!enName || !enName.trim()) {
-          this.languageTab = 0
-        }
         return
       }
 
@@ -1033,17 +1362,27 @@ export default {
         formData.append('name', this.form.translations.en.name.trim())
         formData.append('description', this.form.translations.en.description || '')
 
-        // Translations: only submit non-empty (English always submitted)
+        // Submit all locales, including cleared translations.
         const locales = ['en', 'si', 'ta']
+
         locales.forEach((locale) => {
           const translation = this.form.translations[locale]
-          const name = (translation.name || '').trim()
+
+          const name = String(
+            translation.name || ''
+          ).trim()
+
           const description = translation.description || ''
 
-          if (locale === 'en' || name || description.trim()) {
-            formData.append(`translations[${locale}][name]`, name)
-            formData.append(`translations[${locale}][description]`, description)
-          }
+          formData.append(
+            `translations[${locale}][name]`,
+            name
+          )
+
+          formData.append(
+            `translations[${locale}][description]`,
+            description
+          )
         })
 
         formData.append('duration_minutes', Number(this.form.duration_minutes) || 90)
@@ -1069,9 +1408,29 @@ export default {
           )
         }
 
-        this.notify('success', response.data.message || 'Subject saved successfully')
+        const savedSubject = response.data.data
+
+        // Automatically display newly created subjects.
+        if (!this.isEdit) {
+          this.filterCategoryId = null
+          this.filterExamId = null
+
+          this.search = (
+            savedSubject && savedSubject.name
+          ) || this.form.translations.en.name.trim()
+
+          this.tablePage = 1
+        }
+
+        this.notify(
+          'success',
+          response.data.message || 'Subject saved successfully'
+        )
+
         this.closeDialog()
-        await this.loadSubjects()
+
+        // Refresh subjects, exam assignments and statistics.
+        await this.refreshData()
       } catch (error) {
         console.error('Failed to save subject:', error.response || error)
         const data = error.response && error.response.data
@@ -1107,7 +1466,7 @@ export default {
         this.notify('success', response.data.message || 'Subject deleted successfully')
         this.deleteDialog = false
         this.selectedSubject = null
-        await this.loadSubjects()
+        await this.refreshData()
       } catch (error) {
         console.error('Failed to delete subject:', error.response || error)
         const message =
@@ -1147,6 +1506,24 @@ export default {
 .exam-item .cell-sub {
   font-size: 11px;
   color: var(--ql-muted);
+}
+
+/* Assigned government exams count */
+.assigned-exam-count {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: rgba(34, 211, 238, 0.08);
+  color: var(--ql-accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.assigned-exam-count .v-icon {
+  color: inherit;
 }
 
 /* ========================================================= */
@@ -1359,13 +1736,46 @@ export default {
 }
 .toolbar-right {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   flex: 1 1 560px;
   justify-content: flex-end;
-  flex-wrap: wrap;
 }
-.exam-field { flex: 0 1 250px; min-width: 200px; }
-.search-field { flex: 0 1 280px; min-width: 200px; }
+
+/* Category filter */
+.category-field {
+  flex: 0 1 200px;
+  min-width: 180px;
+  max-width: 240px;
+}
+
+/* Government exam filter */
+.exam-field {
+  flex: 0 1 240px;
+  min-width: 200px;
+  max-width: 280px;
+}
+
+.search-field {
+  flex: 0 1 240px;
+  min-width: 200px;
+  max-width: 280px;
+}
+
+@media (max-width: 768px) {
+  .toolbar-right {
+    width: 100%;
+  }
+
+  .category-field,
+  .exam-field,
+  .search-field {
+    min-width: 100%;
+    max-width: 100%;
+    flex: 1 1 100%;
+  }
+}
 
 /* Fields */
 .dark-field ::v-deep .v-input__control .v-input__slot {
