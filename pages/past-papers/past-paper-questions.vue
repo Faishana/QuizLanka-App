@@ -372,37 +372,9 @@
         </div>
 
         <div class="col-subject">
-          <div class="subject-chip-group">
-
-            <span class="tag tag-violet">
-              {{ subjectLabel(paper) }}
-            </span>
-
-            <span
-              v-if="isCommonGovernmentSubject(paper)"
-              class="common-subject-label"
-            >
-              <v-icon size="13">
-                mdi-link-variant
-              </v-icon>
-
-              Common subject
-            </span>
-
-            <div
-              v-if="paper.al_streams && paper.al_streams.length"
-              class="stream-chip-group"
-            >
-              <span
-                v-for="stream in paper.al_streams"
-                :key="stream"
-                class="tag tag-neutral stream-chip"
-              >
-                {{ getAlStreamName(stream) }}
-              </span>
-            </div>
-
-          </div>
+          <span class="tag tag-violet">
+            {{ subjectLabel(paper) }}
+          </span>
         </div>
 
         <div class="col-medium">
