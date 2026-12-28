@@ -61,11 +61,34 @@
     </v-row>
 
     <!-- ============ FILTERS ============ -->
-    <v-card flat class="panel-card filter-card mb-4">
+    <v-card
+      v-if="!routePaperId"
+      flat
+      class="panel-card filter-card mb-4"
+    >
       <div class="filter-row">
+
+        <!-- Examination Category -->
         <v-select
+          v-model="filters.category"
+          :items="examinationCategories"
+          item-text="text"
+          item-value="value"
+          placeholder="Any category"
+          prepend-inner-icon="mdi-format-list-bulleted"
+          outlined
+          dense
+          clearable
+          hide-details
+          class="dark-field filter-select"
+          @change="onCategoryChange"
+        />
+
+        <!-- School Grade -->
+        <v-select
+          v-if="filters.category !== 'gov'"
           v-model="filters.grade_id"
-          :items="grades"
+          :items="filteredGrades"
           item-text="name"
           item-value="id"
           placeholder="Any grade"
@@ -75,12 +98,31 @@
           clearable
           hide-details
           class="dark-field filter-select"
-          @change="onFilterChange"
+          @change="onGradeChange"
         />
 
+        <!-- A/L Stream -->
         <v-select
+          v-if="filters.category === 'al'"
+          v-model="filters.al_stream"
+          :items="alStreams"
+          item-text="text"
+          item-value="value"
+          placeholder="Any stream"
+          prepend-inner-icon="mdi-source-branch"
+          outlined
+          dense
+          clearable
+          hide-details
+          class="dark-field filter-select"
+          @change="onAlStreamChange"
+        />
+
+        <!-- School Subject -->
+        <v-select
+          v-if="filters.category !== 'gov'"
           v-model="filters.subject_id"
-          :items="subjects"
+          :items="filteredSubjects"
           item-text="name"
           item-value="id"
           placeholder="Any subject"
@@ -93,6 +135,55 @@
           @change="onFilterChange"
         />
 
+        <!-- Government Examination -->
+        <v-select
+          v-if="filters.category === 'gov'"
+          v-model="filters.government_exam_id"
+          :items="governmentExams"
+          item-text="name"
+          item-value="id"
+          placeholder="Any government exam"
+          prepend-inner-icon="mdi-bank-outline"
+          outlined
+          dense
+          clearable
+          hide-details
+          class="dark-field filter-select"
+          @change="onGovernmentExamChange"
+        />
+
+        <!-- Government Exam Subject -->
+        <v-select
+          v-if="filters.category === 'gov'"
+          v-model="filters.government_exam_subject_id"
+          :items="filteredGovernmentExamSubjects"
+          item-text="name"
+          item-value="id"
+          placeholder="Any exam subject"
+          prepend-inner-icon="mdi-book-open-page-variant"
+          outlined
+          dense
+          clearable
+          hide-details
+          class="dark-field filter-select"
+          @change="onFilterChange"
+        >
+          <template #item="{ item }">
+            <v-list-item-content>
+              <v-list-item-title>
+                {{ item.name }}
+              </v-list-item-title>
+
+              <v-list-item-subtitle
+                v-if="item.exams && item.exams.length > 1"
+              >
+                Common subject · {{ item.exams.length }} exams
+              </v-list-item-subtitle>
+            </v-list-item-content>
+          </template>
+        </v-select>
+
+        <!-- Year -->
         <v-select
           v-model="filters.year"
           :items="years"
@@ -106,6 +197,7 @@
           @change="onFilterChange"
         />
 
+        <!-- Medium -->
         <v-select
           v-model="filters.medium"
           :items="mediums"
@@ -148,6 +240,7 @@
           </template>
           <span>Refresh</span>
         </v-tooltip>
+
       </div>
     </v-card>
 
@@ -197,7 +290,9 @@
         <div>Year</div>
         <div>Paper</div>
         <div class="col-grade">
-          Grade
+          {{ filters.category === 'gov'
+            ? 'Examination'
+            : 'Grade / Examination' }}
         </div>
         <div class="col-subject">
           Subject
@@ -247,11 +342,67 @@
         </div>
 
         <div class="col-grade">
-          <span class="tag tag-cyan">{{ gradeLabel(paper) }}</span>
+
+          <!-- Government Examinations -->
+          <div
+            v-if="isGovernmentPaper(paper)"
+            class="exam-chip-group"
+          >
+            <span
+              v-for="exam in getGovernmentExams(paper)"
+              :key="exam.id"
+              class="tag tag-cyan exam-chip"
+            >
+              {{ exam.name }}
+            </span>
+
+            <span
+              v-if="!getGovernmentExams(paper).length"
+              class="tag tag-neutral"
+            >
+              Unassigned examination
+            </span>
+          </div>
+
+          <!-- School Grade -->
+          <span v-else class="tag tag-cyan">
+            {{ gradeLabel(paper) }}
+          </span>
+
         </div>
 
         <div class="col-subject">
-          <span class="tag tag-violet">{{ subjectLabel(paper) }}</span>
+          <div class="subject-chip-group">
+
+            <span class="tag tag-violet">
+              {{ subjectLabel(paper) }}
+            </span>
+
+            <span
+              v-if="isCommonGovernmentSubject(paper)"
+              class="common-subject-label"
+            >
+              <v-icon size="13">
+                mdi-link-variant
+              </v-icon>
+
+              Common subject
+            </span>
+
+            <div
+              v-if="paper.al_streams && paper.al_streams.length"
+              class="stream-chip-group"
+            >
+              <span
+                v-for="stream in paper.al_streams"
+                :key="stream"
+                class="tag tag-neutral stream-chip"
+              >
+                {{ getAlStreamName(stream) }}
+              </span>
+            </div>
+
+          </div>
         </div>
 
         <div class="col-medium">
@@ -342,7 +493,33 @@
             </div>
 
             <div class="dialog-meta">
-              <span class="tag tag-cyan">{{ gradeLabel(selectedPaper) }}</span>
+              <template v-if="isGovernmentPaper(selectedPaper)">
+
+                <span class="tag tag-neutral">
+                  Government Examination
+                </span>
+
+                <span
+                  v-for="exam in getGovernmentExams(selectedPaper)"
+                  :key="exam.id"
+                  class="tag tag-cyan exam-chip"
+                >
+                  {{ exam.name }}
+                </span>
+
+                <span
+                  v-if="!getGovernmentExams(selectedPaper).length"
+                  class="tag tag-neutral"
+                >
+                  Unassigned examination
+                </span>
+
+              </template>
+
+              <span v-else class="tag tag-cyan">
+                {{ gradeLabel(selectedPaper) }}
+              </span>
+
               <span v-if="subjectLabel(selectedPaper) !== '-'" class="tag tag-violet">
                 {{ subjectLabel(selectedPaper) }}
               </span>
@@ -629,21 +806,46 @@ export default {
       grades: [],
       subjects: [],
 
+      governmentExams: [],
+      governmentExamSubjects: [],
+
+      listRequestId: 0,
+
       pastPapers: [],
 
       totalPapers: 0,
       totalQuestions: 0,
 
+      examinationCategories: [
+        { text: 'Primary', value: 'primary' },
+        { text: 'Grade 5 Scholarship', value: 'scholarship' },
+        { text: 'G.C.E. O/L', value: 'ol' },
+        { text: 'G.C.E. A/L', value: 'al' },
+        { text: 'Government Examinations', value: 'gov' }
+      ],
+
+      alStreams: [
+        { text: 'Biological Science', value: 'bio' },
+        { text: 'Physical Science', value: 'maths' },
+        { text: 'Technology', value: 'technology' },
+        { text: 'Arts', value: 'arts' },
+        { text: 'Commerce', value: 'commerce' }
+      ],
+
       filters: {
+        category: null,
         grade_id: null,
         subject_id: null,
+        government_exam_id: null,
+        government_exam_subject_id: null,
+        al_stream: null,
         year: null,
         medium: null
       },
 
       years: Array.from(
         { length: 30 },
-        (_, index) => 2026 - index
+        (_, index) => new Date().getFullYear() - index
       ),
 
       mediums: [
@@ -689,8 +891,134 @@ export default {
     },
 
     hasActiveFilters () {
-      const f = this.filters
-      return !!(f.grade_id || f.subject_id || f.year || f.medium)
+      return Object.values(this.filters).some(
+        value => value !== null &&
+          value !== undefined &&
+          value !== ''
+      )
+    },
+
+    /**
+     * Filter grade list by selected category.
+     */
+    filteredGrades () {
+      const category = this.filters.category
+
+      if (category === 'gov') {
+        return []
+      }
+
+      if (!category) {
+        return this.grades
+      }
+
+      const gradeCategory = category === 'scholarship'
+        ? 'primary'
+        : category
+
+      return this.grades.filter(
+        grade => grade.category === gradeCategory
+      )
+    },
+
+    /**
+     * Filter subject list by category, grade and A/L stream.
+     */
+    filteredSubjects () {
+      const category = this.filters.category
+      const gradeId = this.filters.grade_id
+      const stream = this.filters.al_stream
+
+      if (category === 'gov') {
+        return []
+      }
+
+      return this.subjects.filter((subject) => {
+        const subjectCategory = subject.grade_category
+
+        // Category filtering
+        if (category && subjectCategory) {
+          const allowedCategories =
+            ['primary', 'scholarship'].includes(category)
+              ? ['primary', 'scholarship']
+              : [category]
+
+          if (!allowedCategories.includes(subjectCategory)) {
+            return false
+          }
+        }
+
+        // Grade assignments
+        const assignedGrades = Array.isArray(subject.grades)
+          ? subject.grades
+          : null
+
+        if (gradeId && assignedGrades) {
+          const hasGrade = assignedGrades.some(
+            grade => Number(grade.id) === Number(gradeId)
+          )
+
+          if (!hasGrade) {
+            return false
+          }
+        }
+
+        // A/L common subjects
+        if (category === 'al' && stream && assignedGrades) {
+          const applicableGrades = assignedGrades.filter(
+            grade => gradeId
+              ? Number(grade.id) === Number(gradeId)
+              : grade.category === 'al' ||
+                this.filteredGrades.some(
+                  item => Number(item.id) === Number(grade.id)
+                )
+          )
+
+          const hasStream = applicableGrades.some((grade) => {
+            let streams = grade.al_streams ||
+              (grade.pivot && grade.pivot.al_streams) ||
+              []
+
+            if (typeof streams === 'string') {
+              try {
+                streams = JSON.parse(streams)
+              } catch (error) {
+                streams = []
+              }
+            }
+
+            return Array.isArray(streams) &&
+              streams.includes(stream)
+          })
+
+          if (!hasStream) {
+            return false
+          }
+        }
+
+        return true
+      })
+    },
+
+    /**
+     * Filter government exam subjects by selected exam.
+     */
+    filteredGovernmentExamSubjects () {
+      const examId = this.filters.government_exam_id
+
+      if (!examId) {
+        return this.governmentExamSubjects
+      }
+
+      return this.governmentExamSubjects.filter((subject) => {
+        const exams = Array.isArray(subject.exams)
+          ? subject.exams
+          : []
+
+        return exams.some(
+          exam => Number(exam.id) === Number(examId)
+        )
+      })
     },
 
     // The question and paper-per-page numbers only count the current page,
@@ -715,7 +1043,9 @@ export default {
   async mounted () {
     await Promise.all([
       this.loadGrades(),
-      this.loadSubjects()
+      this.loadSubjects(),
+      this.loadGovernmentExams(),
+      this.loadGovernmentExamSubjects()
     ])
 
     await this.loadPastPapers()
@@ -753,19 +1083,104 @@ export default {
     },
 
     // =====================================================
+    // NORMALIZE API LIST RESPONSE
+    // =====================================================
+    extractApiList (payload) {
+      if (Array.isArray(payload)) {
+        return payload
+      }
+
+      if (payload && Array.isArray(payload.data)) {
+        return payload.data
+      }
+
+      if (
+        payload &&
+        payload.data &&
+        Array.isArray(payload.data.data)
+      ) {
+        return payload.data.data
+      }
+
+      return []
+    },
+
+    // =====================================================
+    // LOAD GOVERNMENT EXAMS
+    // =====================================================
+    async loadGovernmentExams () {
+      try {
+        const response = await this.$axios.get(
+          '/admin/government-exams',
+          {
+            params: {
+              all: true,
+              per_page: 100
+            }
+          }
+        )
+
+        this.governmentExams = this.extractApiList(
+          response.data
+        )
+      } catch (error) {
+        this.governmentExams = []
+
+        this.handleApiError(
+          error,
+          'Unable to load government examinations.'
+        )
+      }
+    },
+
+    // =====================================================
+    // LOAD GOVERNMENT EXAM SUBJECTS
+    // =====================================================
+    async loadGovernmentExamSubjects () {
+      try {
+        const response = await this.$axios.get(
+          '/admin/government-exam-subjects',
+          {
+            params: {
+              all: true,
+              per_page: 100
+            }
+          }
+        )
+
+        this.governmentExamSubjects = this.extractApiList(
+          response.data
+        )
+      } catch (error) {
+        this.governmentExamSubjects = []
+
+        this.handleApiError(
+          error,
+          'Unable to load government examination subjects.'
+        )
+      }
+    },
+
+    // =====================================================
     // LOAD PAST PAPERS
     // =====================================================
     async loadPastPapers () {
+      const requestId = ++this.listRequestId
+
       this.loading = true
 
       try {
-        // =====================================================
-        // LOAD SINGLE PAPER WHEN ID EXISTS IN URL
-        // =====================================================
+        // =================================================
+        // SINGLE PAPER MODE
+        // =================================================
         if (this.routePaperId) {
           const response = await this.$axios.get(
             `/admin/past-papers/${encodeURIComponent(this.routePaperId)}`
           )
+
+          if (requestId !== this.listRequestId) {
+            return
+          }
 
           const data = response.data
 
@@ -788,39 +1203,81 @@ export default {
 
           this.pagination.currentPage = 1
           this.pagination.lastPage = 1
-          this.pagination.perPage = 20
           this.pagination.total = 1
 
           return
         }
 
-        // =====================================================
-        // LOAD ALL PAST PAPERS
-        // =====================================================
+        // =================================================
+        // BUILD FILTER PARAMETERS
+        // =================================================
         const params = {
-          page: this.pagination.currentPage
+          page: this.pagination.currentPage,
+          per_page: this.pagination.perPage
         }
 
-        if (this.filters.grade_id) {
-          params.grade_id = this.filters.grade_id
+        const filters = this.filters
+
+        if (filters.category) {
+          params.category = filters.category
         }
 
-        if (this.filters.subject_id) {
-          params.subject_id = this.filters.subject_id
+        // =================================================
+        // GOVERNMENT EXAM FILTERS
+        // =================================================
+        if (filters.category === 'gov') {
+          if (filters.government_exam_id) {
+            params.government_exam_id =
+              filters.government_exam_id
+          }
+
+          if (filters.government_exam_subject_id) {
+            params.government_exam_subject_id =
+              filters.government_exam_subject_id
+          }
+        } else {
+          // ===============================================
+          // SCHOOL FILTERS
+          // ===============================================
+          if (filters.grade_id) {
+            params.grade_id = filters.grade_id
+          }
+
+          if (filters.subject_id) {
+            params.subject_id = filters.subject_id
+          }
+
+          if (
+            filters.category === 'al' &&
+            filters.al_stream
+          ) {
+            params.al_stream = filters.al_stream
+          }
         }
 
-        if (this.filters.year) {
-          params.year = this.filters.year
+        // =================================================
+        // COMMON FILTERS
+        // =================================================
+        if (filters.year) {
+          params.year = filters.year
         }
 
-        if (this.filters.medium) {
-          params.medium = this.filters.medium
+        if (filters.medium) {
+          params.medium = filters.medium
         }
 
+        // =================================================
+        // API REQUEST
+        // =================================================
         const response = await this.$axios.get(
           '/admin/past-papers',
           { params }
         )
+
+        // Ignore outdated requests
+        if (requestId !== this.listRequestId) {
+          return
+        }
 
         const data = response.data
 
@@ -832,10 +1289,29 @@ export default {
 
         const result = data.data || {}
 
-        this.pastPapers = result.data || []
+        // =================================================
+        // HANDLE PAGE AFTER DELETION
+        // =================================================
+        const lastPage = Number(result.last_page || 1)
 
-        this.totalPapers =
-          result.total || this.pastPapers.length
+        if (this.pagination.currentPage > lastPage) {
+          this.pagination.currentPage = lastPage
+
+          await this.loadPastPapers()
+
+          return
+        }
+
+        // =================================================
+        // UPDATE LIST
+        // =================================================
+        this.pastPapers = Array.isArray(result.data)
+          ? result.data
+          : []
+
+        this.totalPapers = Number(
+          result.total ?? this.pastPapers.length
+        )
 
         this.totalQuestions = this.pastPapers.reduce(
           (total, paper) =>
@@ -843,12 +1319,23 @@ export default {
           0
         )
 
-        this.pagination.currentPage = result.current_page || 1
-        this.pagination.lastPage = result.last_page || 1
-        this.pagination.perPage = result.per_page || 20
-        this.pagination.total =
-          result.total || this.pastPapers.length
+        // =================================================
+        // UPDATE PAGINATION
+        // =================================================
+        this.pagination.currentPage =
+          Number(result.current_page || 1)
+
+        this.pagination.lastPage = lastPage
+
+        this.pagination.perPage =
+          Number(result.per_page || 20)
+
+        this.pagination.total = this.totalPapers
       } catch (error) {
+        if (requestId !== this.listRequestId) {
+          return
+        }
+
         this.pastPapers = []
         this.totalPapers = 0
         this.totalQuestions = 0
@@ -862,10 +1349,15 @@ export default {
           'Unable to load past papers.'
         )
       } finally {
-        this.loading = false
+        if (requestId === this.listRequestId) {
+          this.loading = false
+        }
       }
     },
 
+    // =====================================================
+    // ACCEPTED ANSWERS + CORRECTNESS
+    // =====================================================
     getAcceptedAnswers (question) {
       let answers = question.accepted_answers
 
@@ -963,11 +1455,66 @@ export default {
     },
 
     // =====================================================
-    // FILTER CHANGED (go back to page 1, then reload)
+    // CATEGORY CHANGED
+    // =====================================================
+    onCategoryChange () {
+      this.filters.grade_id = null
+      this.filters.subject_id = null
+      this.filters.al_stream = null
+
+      this.filters.government_exam_id = null
+      this.filters.government_exam_subject_id = null
+
+      return this.onFilterChange()
+    },
+
+    // =====================================================
+    // GRADE CHANGED
+    // =====================================================
+    onGradeChange () {
+      this.filters.subject_id = null
+
+      return this.onFilterChange()
+    },
+
+    // =====================================================
+    // A/L STREAM CHANGED
+    // =====================================================
+    onAlStreamChange () {
+      this.filters.subject_id = null
+
+      return this.onFilterChange()
+    },
+
+    // =====================================================
+    // GOVERNMENT EXAM CHANGED
+    // =====================================================
+    onGovernmentExamChange () {
+      const subjectId =
+        this.filters.government_exam_subject_id
+
+      if (subjectId) {
+        const stillAvailable =
+          this.filteredGovernmentExamSubjects.some(
+            subject =>
+              Number(subject.id) === Number(subjectId)
+          )
+
+        if (!stillAvailable) {
+          this.filters.government_exam_subject_id = null
+        }
+      }
+
+      return this.onFilterChange()
+    },
+
+    // =====================================================
+    // FILTER CHANGED
     // =====================================================
     onFilterChange () {
       this.pagination.currentPage = 1
-      this.loadPastPapers()
+
+      return this.loadPastPapers()
     },
 
     // =====================================================
@@ -1110,8 +1657,12 @@ export default {
     // =====================================================
     async clearFilters () {
       this.filters = {
+        category: null,
         grade_id: null,
         subject_id: null,
+        government_exam_id: null,
+        government_exam_subject_id: null,
+        al_stream: null,
         year: null,
         medium: null
       }
@@ -1122,24 +1673,86 @@ export default {
     },
 
     // =====================================================
-    // LABELS
+    // GOVERNMENT PAPER HELPERS
     // =====================================================
-    gradeLabel (paper) {
-      return (
-        (paper.grade && paper.grade.name) ||
-        (paper.government_exam_subject &&
-          paper.government_exam_subject.government_exam &&
-          paper.government_exam_subject.government_exam.name) ||
-        '-'
+    isGovernmentPaper (paper) {
+      if (!paper) {
+        return false
+      }
+
+      return paper.is_government_exam === true ||
+        paper.examination_category === 'gov' ||
+        (
+          paper.government_exam_subject_id !== null &&
+          paper.government_exam_subject_id !== undefined
+        )
+    },
+
+    getGovernmentExams (paper) {
+      if (!paper || !paper.government_exam_subject) {
+        return []
+      }
+
+      const exams = paper.government_exam_subject.exams
+
+      if (!Array.isArray(exams)) {
+        return []
+      }
+
+      return exams.filter(
+        exam => exam && exam.id && exam.name
       )
     },
 
+    isCommonGovernmentSubject (paper) {
+      return this.isGovernmentPaper(paper) &&
+        this.getGovernmentExams(paper).length > 1
+    },
+
+    // =====================================================
+    // LABELS
+    // =====================================================
+    gradeLabel (paper) {
+      if (!paper) {
+        return '-'
+      }
+
+      if (this.isGovernmentPaper(paper)) {
+        const exams = this.getGovernmentExams(paper)
+
+        return exams.length
+          ? exams.map(exam => exam.name).join(' · ')
+          : 'Unassigned examination'
+      }
+
+      return (paper.grade && paper.grade.name) || '-'
+    },
+
     subjectLabel (paper) {
-      return (
-        (paper.subject && paper.subject.name) ||
-        (paper.government_exam_subject && paper.government_exam_subject.name) ||
-        '-'
-      )
+      if (!paper) {
+        return '-'
+      }
+
+      if (this.isGovernmentPaper(paper)) {
+        return (
+          paper.government_exam_subject &&
+          paper.government_exam_subject.name
+        ) || '-'
+      }
+
+      return (paper.subject && paper.subject.name) || '-'
+    },
+
+    getAlStreamName (stream) {
+      const labels = {
+        bio: 'Bio',
+        maths: 'Maths',
+        technology: 'Technology',
+        arts: 'Arts',
+        commerce: 'Commerce'
+      }
+
+      return labels[stream] || stream
     },
 
     getMediumName (medium) {
@@ -1388,7 +2001,7 @@ export default {
   overflow: hidden;
 }
 .paper-sub { display: flex; gap: 10px; color: var(--ql-faint); font-size: 12px; margin-top: 2px; }
-.row-meta { display: none; color: var(--ql-muted); font-size: 12px; margin-top: 3px; }
+.row-meta { display: none; color: var(--ql-muted); font-size: 12px; margin-top: 3px; overflow-wrap: anywhere; }
 
 .tag {
   display: inline-block;
@@ -1613,6 +2226,85 @@ export default {
 .difficulty-hard    { background: var(--ql-red-soft); color: var(--ql-red); }
 .difficulty-default { background: var(--ql-neutral-soft); color: var(--ql-text-2); }
 
+/* =====================================================
+   GOVERNMENT EXAM & COMMON SUBJECT DISPLAY
+===================================================== */
+
+.exam-chip-group,
+.subject-chip-group,
+.stream-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.exam-chip-group,
+.subject-chip-group {
+  flex-direction: column;
+}
+
+.exam-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  padding: 5px 9px;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  font-size: 11px;
+}
+
+.common-subject-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ql-green-text, #34d399);
+}
+
+.common-subject-label .v-icon {
+  color: inherit;
+}
+
+.stream-chip-group {
+  margin-top: 3px;
+}
+
+.stream-chip {
+  font-size: 10px;
+  padding: 3px 7px;
+}
+
+.filter-row {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.filter-select {
+  min-width: 180px;
+  flex: 1 1 200px;
+}
+
+.filter-select--small {
+  min-width: 130px;
+  flex: 1 1 140px;
+}
+
+.col-grade,
+.col-subject {
+  min-width: 0;
+}
+
+.dialog-meta {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1100px) {
   .list-head,
@@ -1633,5 +2325,14 @@ export default {
   .col-grade,
   .col-questions { display: none; }
   .options-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+  .filter-select,
+  .filter-select--small {
+    flex: 1 1 100%;
+    min-width: 0;
+    width: 100%;
+  }
 }
 </style>
