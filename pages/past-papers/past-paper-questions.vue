@@ -182,7 +182,7 @@
         >
           Clear filters
         </v-btn>
-        <v-btn v-else class="create-btn mt-4" @click="$router.push('/questions/past-paper')">
+        <v-btn v-else class="create-btn mt-4" @click="$router.push('/questions/past-paper-questions')">
           <v-icon left size="18">
             mdi-plus
           </v-icon>
@@ -448,21 +448,70 @@
                   :key="option.id"
                   class="quiz-option"
                   :class="{
-                    'correct-option': isCorrectOption(question, option.option_key)
+                    'correct-option': isCorrectOption(question, option.option_key),
+                    'has-option-image': !!option.image_display_url
                   }"
                 >
+                  <!-- Option Key -->
                   <div class="option-key">
                     {{ option.option_key }}
                   </div>
 
-                  <div class="option-text">
-                    {{ option.option_text }}
+                  <!-- Option Content -->
+                  <div class="option-content">
+                    <!-- Text Answer -->
+                    <div
+                      v-if="option.option_text"
+                      class="option-text"
+                    >
+                      {{ option.option_text }}
+                    </div>
+
+                    <!-- Image Answer -->
+                    <div
+                      v-if="option.image_display_url && !option.image_load_failed"
+                      class="option-image-wrapper"
+                    >
+                      <img
+                        :src="option.image_display_url"
+                        :alt="`Question ${question.question_number} - Option ${option.option_key}`"
+                        class="option-answer-image"
+                        loading="lazy"
+                        @load="handleOptionImageLoad(option)"
+                        @error="handleOptionImageError($event, option)"
+                      >
+                    </div>
+
+                    <!-- Image Load Error -->
+                    <div
+                      v-else-if="option.image_display_url && option.image_load_failed"
+                      class="option-image-error"
+                    >
+                      <v-icon
+                        size="20"
+                        color="var(--ql-red)"
+                      >
+                        mdi-image-broken-variant
+                      </v-icon>
+
+                      <span>Answer image could not be loaded.</span>
+                    </div>
+
+                    <!-- Empty Answer -->
+                    <div
+                      v-if="!option.option_text && !option.image_display_url"
+                      class="option-empty"
+                    >
+                      No answer content
+                    </div>
                   </div>
 
+                  <!-- Correct Answer Indicator -->
                   <v-icon
                     v-if="isCorrectOption(question, option.option_key)"
                     size="18"
                     color="var(--ql-green-text)"
+                    class="option-correct-icon"
                   >
                     mdi-check-circle
                   </v-icon>
@@ -894,6 +943,26 @@ export default {
     },
 
     // =====================================================
+    // OPTION IMAGE LOAD SUCCESS
+    // =====================================================
+    handleOptionImageLoad (option) {
+      this.$set(option, 'image_load_failed', false)
+    },
+
+    // =====================================================
+    // OPTION IMAGE LOAD ERROR
+    // =====================================================
+    handleOptionImageError (event, option) {
+      console.error('Answer option image failed to load:', {
+        optionId: option.id,
+        optionKey: option.option_key,
+        imagePath: option.image_path
+      })
+
+      this.$set(option, 'image_load_failed', true)
+    },
+
+    // =====================================================
     // FILTER CHANGED (go back to page 1, then reload)
     // =====================================================
     onFilterChange () {
@@ -916,7 +985,7 @@ export default {
 
         const data = response.data
 
-        if (!data.success) {
+        if (!data.success || !data.data) {
           throw new Error(
             data.message || 'Unable to load past paper.'
           )
@@ -924,17 +993,29 @@ export default {
 
         const pastPaper = data.data
 
-        // Prepare image URLs for admin preview
+        // Prepare question and answer option images
         pastPaper.questions = (pastPaper.questions || []).map(question => ({
           ...question,
 
-          // Prefer the signed URL, never the public URL when a signed URL exists
+          // Question Image
           image_display_url:
             question.admin_preview_url ||
             question.image_url ||
             null,
 
-          image_load_failed: false
+          image_load_failed: false,
+
+          // Answer Option Images
+          options: (question.options || []).map(option => ({
+            ...option,
+
+            image_display_url:
+              option.admin_preview_url ||
+              option.image_url ||
+              null,
+
+            image_load_failed: false
+          }))
         }))
 
         this.selectedPaper = pastPaper
@@ -955,7 +1036,7 @@ export default {
     // =====================================================
     editPaper (paper) {
       this.$router.push({
-        path: '/questions/past-paper',
+        path: '/past-papers/past-paper-entry',
         query: {
           edit: paper.id
         }
@@ -975,7 +1056,7 @@ export default {
       this.viewDialog = false
 
       this.$router.push({
-        path: '/questions/past-paper',
+        path: '/past-papers/past-paper-entry',
         query: {
           edit: id
         }
@@ -1405,21 +1486,36 @@ export default {
   font-size: 13px;
 }
 
-.options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+/* =========================================
+   OPTIONS (COMPACT + IMAGE SUPPORT)
+========================================= */
+.options-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 10px;
+  margin-top: 12px;
+  align-items: start;
+}
+
 .quiz-option {
-  min-height: 48px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: 10px;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
   border: 1px solid var(--ql-border);
   background: var(--ql-subtle);
+  min-height: unset;
 }
-.correct-option { border-color: var(--ql-green-border); background: var(--ql-green-faint); }
+
+.correct-option {
+  border-color: var(--ql-green-border);
+  background: var(--ql-green-faint);
+}
+
 .option-key {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1427,11 +1523,78 @@ export default {
   border-radius: 50%;
   background: var(--ql-neutral-soft);
   color: var(--ql-text-2);
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 700;
 }
-.correct-option .option-key { background: var(--ql-green); color: var(--ql-on-accent); }
-.option-text { flex: 1; color: var(--ql-text-2); font-size: 13.5px; line-height: 1.5; }
+
+.correct-option .option-key {
+  background: var(--ql-green);
+  color: var(--ql-on-accent);
+}
+
+.option-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.option-text {
+  color: var(--ql-text-2);
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 2px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Image answers */
+.quiz-option.has-option-image {
+  align-items: flex-start;
+  padding: 8px 10px;
+}
+
+.option-image-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  margin-top: 4px;
+  background: #ffffff;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.option-answer-image {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+  margin: 0 auto;
+}
+
+.option-correct-icon {
+  flex-shrink: 0;
+}
+
+.option-image-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ql-red, #ef4444);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.option-empty {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--ql-faint, #94a3b8);
+}
 
 .explanation-box {
   margin-top: 16px;

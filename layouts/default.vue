@@ -505,7 +505,7 @@ export default {
         },
 
         /* =====================================
-           ADMINISTRATION
+          ADMINISTRATION
         ====================================== */
         {
           title: 'ADMINISTRATION',
@@ -518,9 +518,14 @@ export default {
 
               children: [
                 {
+                  title: 'Registered Users',
+                  icon: 'mdi-account-multiple-outline',
+                  to: '/users'
+                },
+                {
                   title: 'Teacher Management',
-                  to: '/teacher',
-                  icon: 'mdi-account-school-outline'
+                  icon: 'mdi-account-school-outline',
+                  to: '/teacher'
                 }
               ]
             }

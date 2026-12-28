@@ -58,7 +58,6 @@
             clearable
             hide-details
             class="dark-field category-field"
-            @change="loadExams"
           />
 
           <v-text-field
@@ -77,12 +76,15 @@
       <!-- ============ TABLE ============ -->
       <v-data-table
         :headers="headers"
-        :items="exams"
-        :search="search"
-        :custom-filter="customFilter"
+        :items="filteredExams"
+        :page.sync="tablePage"
         :loading="loading"
         :items-per-page="10"
-        :footer-props="{ itemsPerPageOptions: [10, 25, 50], itemsPerPageText: 'Exams per page' }"
+        item-key="id"
+        :footer-props="{
+          itemsPerPageOptions: [10, 25, 50],
+          itemsPerPageText: 'Exams per page'
+        }"
         loading-text="Loading exams…"
         class="dark-table"
       >
@@ -150,6 +152,17 @@
           <span v-else class="muted">Not set</span>
         </template>
 
+        <!-- Assigned subjects count -->
+        <template v-slot:item.subjects_count="{ item }">
+          <span class="subject-count-chip">
+            <v-icon size="15" class="mr-1">
+              mdi-book-open-variant
+            </v-icon>
+
+            {{ item.subjects_count || 0 }}
+          </span>
+        </template>
+
         <template v-slot:item.is_active="{ item }">
           <span class="status-pill" :class="item.is_active ? 'is-on' : 'is-off'">
             <span class="status-dot" />
@@ -202,36 +215,54 @@
         <template v-slot:no-data>
           <div class="empty-state">
             <v-icon size="44" color="var(--ql-faint)">
-              mdi-book-open-page-variant-outline
+              {{
+                search || filterCategory
+                  ? 'mdi-magnify-close'
+                  : 'mdi-book-open-page-variant-outline'
+              }}
             </v-icon>
+
             <div class="empty-title">
-              {{ filterCategory ? 'No exams in this category' : 'No exams yet' }}
+              {{
+                search
+                  ? 'No matching exams'
+                  : filterCategory
+                    ? 'No exams in this category'
+                    : 'No exams yet'
+              }}
             </div>
+
             <div class="empty-text">
-              {{ filterCategory ? 'Try another category or add a new exam.' : 'Register your first government exam to get started.' }}
+              {{
+                search || filterCategory
+                  ? 'Try another search term or category.'
+                  : 'Register your first government exam to get started.'
+              }}
             </div>
-            <v-btn class="create-btn mt-4" @click="openCreateDialog">
+
+            <v-btn
+              v-if="search || filterCategory"
+              text
+              class="cancel-btn mt-4"
+              @click="clearFilters"
+            >
+              <v-icon left size="18">
+                mdi-filter-remove-outline
+              </v-icon>
+
+              Clear filters
+            </v-btn>
+
+            <v-btn
+              v-else
+              class="create-btn mt-4"
+              @click="openCreateDialog"
+            >
               <v-icon left size="18">
                 mdi-plus
               </v-icon>
-              Add exam
-            </v-btn>
-          </div>
-        </template>
 
-        <template v-slot:no-results>
-          <div class="empty-state">
-            <v-icon size="40" color="var(--ql-faint)">
-              mdi-magnify-close
-            </v-icon>
-            <div class="empty-title">
-              No matching exams
-            </div>
-            <div class="empty-text">
-              Try a different search term.
-            </div>
-            <v-btn small text class="cancel-btn mt-2" @click="search = ''">
-              Clear search
+              Add exam
             </v-btn>
           </div>
         </template>
@@ -529,17 +560,48 @@ export default {
       filterCategory: null,
       selectedExam: null,
 
+      tablePage: 1,
+
+      examStats: {
+        total_exams: 0,
+        active_exams: 0,
+        total_categories: 0
+      },
+
       headers: [
-        { text: 'Exam', value: 'name' },
+        {
+          text: 'Exam',
+          value: 'name'
+        },
         {
           text: 'Category',
           value: 'category',
           sort: (a, b) =>
-            String((a && a.name) || '').localeCompare(String((b && b.name) || ''))
+            String((a && a.name) || '')
+              .localeCompare(
+                String((b && b.name) || '')
+              )
         },
-        { text: 'Exam type', value: 'exam_type' },
-        { text: 'Status', value: 'is_active' },
-        { text: 'Actions', value: 'actions', sortable: false, align: 'end' }
+        {
+          text: 'Exam type',
+          value: 'exam_type'
+        },
+        {
+          text: 'Subjects',
+          value: 'subjects_count',
+          align: 'center',
+          width: '100px'
+        },
+        {
+          text: 'Status',
+          value: 'is_active'
+        },
+        {
+          text: 'Actions',
+          value: 'actions',
+          sortable: false,
+          align: 'end'
+        }
       ],
 
       examTypes: [
@@ -588,14 +650,79 @@ export default {
   },
 
   computed: {
+    filteredExams () {
+      let items = this.exams
+
+      // Category filter
+      if (this.filterCategory) {
+        items = items.filter((exam) => {
+          const categoryId =
+            exam.category_id || exam.category?.id
+
+          return Number(categoryId) ===
+            Number(this.filterCategory)
+        })
+      }
+
+      // Search filter
+      const q = String(this.search || '')
+        .toLowerCase()
+        .trim()
+
+      if (q) {
+        items = items.filter((exam) => {
+          const translations = (
+            exam.translations || []
+          ).map(translation => translation.name)
+
+          return [
+            exam.name,
+            exam.slug,
+            exam.exam_type,
+            exam.category?.name,
+            ...translations
+          ].some(value =>
+            String(value || '')
+              .toLowerCase()
+              .includes(q)
+          )
+        })
+      }
+
+      return items
+    },
+
     stats () {
-      const total = this.exams.length
-      const active = this.exams.filter(e => e.is_active).length
       return [
-        { label: 'Exams', value: total, icon: 'mdi-book-open-page-variant-outline', cls: 'blue' },
-        { label: 'Active', value: active, icon: 'mdi-check-circle-outline', cls: 'green' },
-        { label: 'Categories', value: this.categories.length, icon: 'mdi-shape-outline', cls: 'violet' }
+        {
+          label: 'Exams',
+          value: this.examStats.total_exams,
+          icon: 'mdi-book-open-page-variant-outline',
+          cls: 'blue'
+        },
+        {
+          label: 'Active',
+          value: this.examStats.active_exams,
+          icon: 'mdi-check-circle-outline',
+          cls: 'green'
+        },
+        {
+          label: 'Categories',
+          value: this.examStats.total_categories,
+          icon: 'mdi-shape-outline',
+          cls: 'violet'
+        }
       ]
+    }
+  },
+
+  watch: {
+    filterCategory () {
+      this.tablePage = 1
+    },
+
+    search () {
+      this.tablePage = 1
     }
   },
 
@@ -620,17 +747,10 @@ export default {
       return `type-${String(type || '').toLowerCase()}`
     },
 
-    customFilter (value, search, item) {
-      const q = String(search || '').toLowerCase().trim()
-      if (!q) {
-        return true
-      }
-      return [
-        item.name,
-        item.slug,
-        item.exam_type,
-        item.category && item.category.name
-      ].some(v => String(v || '').toLowerCase().includes(q))
+    clearFilters () {
+      this.search = ''
+      this.filterCategory = null
+      this.tablePage = 1
     },
 
     hasTranslation (exam, locale) {
@@ -673,22 +793,35 @@ export default {
       this.loading = true
 
       try {
-        const params = {}
-
-        if (this.filterCategory) {
-          params.category_id = this.filterCategory
-        }
-
         const response = await this.$axios.get(
           '/admin/government-exams',
-          { params }
+          {
+            params: {
+              all: 1
+            }
+          }
         )
 
         const result = response.data.data
+        const stats = response.data.stats
 
+        // Load all government exams.
         this.exams = Array.isArray(result)
           ? result
-          : (result.data || [])
+          : (result?.data || [])
+
+        // Load actual database statistics.
+        this.examStats = {
+          total_exams: stats?.total_exams ??
+            result?.total ??
+            this.exams.length,
+
+          active_exams: stats?.active_exams ??
+            this.exams.filter(exam => exam.is_active).length,
+
+          total_categories: stats?.total_categories ??
+            this.categories.length
+        }
       } catch (error) {
         console.error('Load exams error:', error)
         this.notify(
@@ -911,15 +1044,28 @@ export default {
 
           this.notify('Government exam updated successfully')
         } else {
-          await this.$axios.post(
+          const response = await this.$axios.post(
             '/admin/government-exams',
             formData
           )
+
+          const createdExam = response.data.data
+
+          // Clear the previous category filter.
+          this.filterCategory = null
+
+          // Automatically display the newly created exam.
+          this.search = createdExam?.name ||
+            this.form.translations.en.name.trim()
+
+          this.tablePage = 1
 
           this.notify('Government exam created successfully')
         }
 
         this.closeExamDialog()
+
+        // Refresh exams, subject counts and statistics.
         await this.loadExams()
       } catch (error) {
         console.error('Save exam error:', error)
@@ -1183,6 +1329,24 @@ export default {
 .type-open        { background: var(--ql-green-soft); color: var(--ql-green-text); }
 .type-limited     { background: var(--ql-amber-soft); color: var(--ql-amber-text); }
 .type-competitive { background: var(--ql-violet-soft); color: var(--ql-violet-text); }
+
+.subject-count-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(34, 211, 238, 0.08);
+  color: var(--ql-accent);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.subject-count-chip .v-icon {
+  color: inherit;
+}
 
 .status-pill {
   display: inline-flex;
