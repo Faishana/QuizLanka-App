@@ -433,12 +433,22 @@ export default {
                   icon: 'mdi-help-box-outline'
                 },
                 {
+                  title: 'Manual Entry Questions',
+                  to: '/questions/manual-quizzes',
+                  icon: 'mdi-help-box-outline'
+                },
+                {
                   title: 'Manual Quiz Entry',
                   to: '/questions/manual-quiz-entry',
                   icon: 'mdi-pencil-box-outline'
                 },
                 {
-                  title: 'Bulk Question Import',
+                  title: 'ZIP Bulk Upload',
+                  to: '/questions/bulk-zip-upload',
+                  icon: 'mdi-file-excel-outline'
+                },
+                {
+                  title: 'Excel Bulk Upload',
                   to: '/questions/Bulk-question-import',
                   icon: 'mdi-file-excel-outline'
                 }

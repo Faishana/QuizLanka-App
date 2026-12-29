@@ -289,8 +289,18 @@
     </v-card>
 
     <!-- VIEW QUIZ DIALOG -->
-    <v-dialog v-model="viewDialog" max-width="900" scrollable>
-      <v-card class="dialog-card">
+    <v-dialog
+      v-model="viewDialog"
+      max-width="1100"
+      content-class="manual-quiz-view-dialog"
+      overlay-color="#020617"
+      :overlay-opacity="0.75"
+      scrollable
+    >
+      <v-card
+        class="dialog-card quiz-view-card"
+        flat
+      >
         <v-card-title class="dialog-header">
           <div v-if="selectedQuiz" class="dialog-header-content">
             <div class="dialog-title">
@@ -455,7 +465,7 @@
 
         <v-card-actions class="dialog-footer">
           <v-btn
-            v-if="selectedQuiz"
+            v-if="selectedQuiz && canEditQuiz"
             outlined
             class="edit-dialog-btn"
             @click="editSelectedQuiz"
@@ -543,6 +553,8 @@ export default {
       loading: false,
       deleting: false,
       requestId: 0,
+
+      viewRequestId: 0,
 
       quizzes: [],
       total: 0,
@@ -649,19 +661,42 @@ export default {
     },
 
     async viewQuiz (item) {
-      try {
-        this.selectedQuiz = null
-        this.viewDialog = true
+      if (!item || !item.id) { return }
 
+      const myRequest = ++this.viewRequestId
+
+      this.selectedQuiz = null
+      this.viewDialog = true
+
+      try {
         const response = await this.$axios.$get(
           `/admin/manual-quizzes/${item.id}`
         )
 
+        if (
+          myRequest !== this.viewRequestId ||
+          !this.viewDialog
+        ) {
+          return
+        }
+
         this.selectedQuiz = response.data || response
       } catch (error) {
+        if (
+          myRequest !== this.viewRequestId ||
+          !this.viewDialog
+        ) {
+          return
+        }
+
         console.error('View manual quiz error:', error)
+
         this.viewDialog = false
-        this.showMessage('Unable to load quiz details.', 'error')
+
+        this.showMessage(
+          'Unable to load quiz details.',
+          'error'
+        )
       }
     },
 
@@ -1203,5 +1238,344 @@ export default {
   .options-grid { grid-template-columns: 1fr; }
   .detail-tiles { grid-template-columns: 1fr 1fr; }
   .list-pagination { margin-left: 0; }
+}
+</style>
+
+<style>
+/* =========================================================
+   MANUAL QUIZ VIEW DIALOG
+========================================================= */
+
+.manual-quiz-view-dialog {
+  --quiz-bg: #111827;
+  --quiz-surface: #1e293b;
+  --quiz-inset: #0f172a;
+  --quiz-border: #334155;
+  --quiz-text: #f1f5f9;
+  --quiz-muted: #94a3b8;
+  --quiz-accent: #22d3ee;
+
+  background: var(--quiz-bg) !important;
+  border: 1px solid var(--quiz-border) !important;
+  border-radius: 18px !important;
+  overflow: hidden !important;
+
+  box-shadow:
+    0 24px 80px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* Main card */
+
+.manual-quiz-view-dialog .quiz-view-card {
+  background: var(--quiz-bg) !important;
+  color: var(--quiz-text) !important;
+  border: none !important;
+  border-radius: 18px !important;
+  opacity: 1 !important;
+}
+
+/* Header */
+
+.manual-quiz-view-dialog .dialog-header {
+  background: var(--quiz-bg) !important;
+  padding: 22px 26px !important;
+  flex-shrink: 0;
+}
+
+.manual-quiz-view-dialog .dialog-header-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.manual-quiz-view-dialog .dialog-title {
+  color: var(--quiz-text) !important;
+  font-size: 21px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.manual-quiz-view-dialog .dialog-meta {
+  color: var(--quiz-muted) !important;
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+.manual-quiz-view-dialog .close-btn {
+  color: var(--quiz-muted) !important;
+}
+
+/* Body */
+
+.manual-quiz-view-dialog .dialog-body {
+  background: var(--quiz-bg) !important;
+  color: var(--quiz-text) !important;
+  padding: 24px 26px !important;
+  max-height: 72vh;
+  min-height: 0;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  scrollbar-color: #475569 #111827;
+}
+
+/* Scrollbar */
+
+.manual-quiz-view-dialog .dialog-body::-webkit-scrollbar {
+  width: 7px;
+}
+
+.manual-quiz-view-dialog .dialog-body::-webkit-scrollbar-track {
+  background: #111827;
+}
+
+.manual-quiz-view-dialog .dialog-body::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 10px;
+}
+
+/* Quiz information */
+
+.manual-quiz-view-dialog .detail-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.manual-quiz-view-dialog .detail-tile {
+  background: var(--quiz-surface) !important;
+  border: 1px solid var(--quiz-border) !important;
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.manual-quiz-view-dialog .tile-label {
+  color: var(--quiz-muted) !important;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.manual-quiz-view-dialog .tile-value {
+  color: var(--quiz-text) !important;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.6;
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+}
+
+/* Description */
+
+.manual-quiz-view-dialog .detail-description {
+  margin-top: 18px;
+  padding: 16px;
+  background: var(--quiz-inset);
+  border: 1px solid var(--quiz-border);
+  border-radius: 12px;
+}
+
+.manual-quiz-view-dialog .description-text {
+  color: var(--quiz-muted) !important;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+/* Questions heading */
+
+.manual-quiz-view-dialog .questions-heading {
+  color: var(--quiz-text) !important;
+  font-size: 17px;
+  font-weight: 800;
+  border: none;
+  margin: 24px 0 16px;
+  padding: 0;
+}
+
+/* Individual question card */
+
+.manual-quiz-view-dialog .quiz-question {
+  background: var(--quiz-surface) !important;
+  border: 1px solid var(--quiz-border) !important;
+  border-radius: 14px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.manual-quiz-view-dialog .question-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.manual-quiz-view-dialog .question-number {
+  background: #164e63 !important;
+  color: #67e8f9 !important;
+  min-width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+.manual-quiz-view-dialog .question-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.manual-quiz-view-dialog .question-text {
+  color: var(--quiz-text) !important;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Answer options */
+
+.manual-quiz-view-dialog .options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.manual-quiz-view-dialog .quiz-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px;
+  background: var(--quiz-inset) !important;
+  border: 1px solid var(--quiz-border) !important;
+  border-radius: 10px;
+}
+
+.manual-quiz-view-dialog .option-key {
+  background: #334155 !important;
+  color: #67e8f9 !important;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 8px;
+}
+
+.manual-quiz-view-dialog .option-text {
+  color: var(--quiz-text) !important;
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Correct answer */
+
+.manual-quiz-view-dialog .quiz-option--correct {
+  background: #052e25 !important;
+  border: 1px solid #22c55e !important;
+}
+
+.manual-quiz-view-dialog .quiz-option--correct .option-key {
+  background: #4ade80 !important;
+  color: #052e16 !important;
+}
+
+.manual-quiz-view-dialog .quiz-option--correct .option-text {
+  color: #bbf7d0 !important;
+}
+
+.manual-quiz-view-dialog .quiz-option--correct .v-icon {
+  color: #4ade80 !important;
+}
+
+/* Explanation */
+
+.manual-quiz-view-dialog .explanation-box {
+  background: #0c2434 !important;
+  border-left: 3px solid #22d3ee !important;
+  border-radius: 9px;
+  padding: 14px 16px;
+  margin-top: 16px;
+}
+
+.manual-quiz-view-dialog .explanation-heading {
+  color: #67e8f9 !important;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.manual-quiz-view-dialog .explanation-text {
+  color: #cbd5e1 !important;
+  font-size: 14px;
+  line-height: 1.8;
+  margin-top: 6px;
+}
+
+/* Images */
+
+.manual-quiz-view-dialog .question-image-wrapper {
+  background: var(--quiz-inset) !important;
+  border: 1px solid var(--quiz-border) !important;
+  border-radius: 12px;
+  max-width: 100%;
+}
+
+/* Footer */
+
+.manual-quiz-view-dialog .dialog-footer {
+  background: var(--quiz-bg) !important;
+  padding: 16px 24px !important;
+  flex-shrink: 0;
+}
+
+.manual-quiz-view-dialog .dialog-divider {
+  border-color: var(--quiz-border) !important;
+}
+
+.manual-quiz-view-dialog .edit-dialog-btn {
+  color: #fbbf24 !important;
+  border-color: #fbbf24 !important;
+}
+
+.manual-quiz-view-dialog .clear-btn {
+  color: #cbd5e1 !important;
+}
+
+.manual-quiz-view-dialog .dialog-loading,
+.manual-quiz-view-dialog .dialog-empty {
+  color: var(--quiz-muted) !important;
+}
+
+/* Responsive */
+
+@media (max-width: 800px) {
+  .manual-quiz-view-dialog .detail-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .manual-quiz-view-dialog .dialog-body {
+    padding: 16px !important;
+  }
+
+  .manual-quiz-view-dialog .quiz-question {
+    padding: 15px;
+  }
+}
+
+@media (max-width: 600px) {
+  .manual-quiz-view-dialog .options-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .manual-quiz-view-dialog .dialog-title {
+    font-size: 17px;
+  }
+
+  .manual-quiz-view-dialog .question-text {
+    font-size: 15px;
+  }
+
+  .manual-quiz-view-dialog .dialog-header {
+    padding: 16px !important;
+  }
 }
 </style>

@@ -123,27 +123,46 @@
             Browse by
           </span>
 
-          <!-- Grade (excludes Government grades) -->
+          <!-- Grade Category -->
           <v-select
-            v-model="filters.grade_id"
-            class="dark-field filter-select"
-            :items="filteredGrades"
-            item-text="name"
-            item-value="id"
-            placeholder="Grade"
+            v-model="filters.grade_category"
+            class="dark-field filter-select filter-select--wide"
+            :items="gradeCategoryOptions"
+            item-text="text"
+            item-value="value"
+            placeholder="Grade category"
             dense
             outlined
             clearable
             hide-details
-            @change="onGradeChange"
+            @change="onGradeCategoryChange"
           />
 
-          <v-icon size="18" color="var(--ql-faint)">
-            mdi-chevron-right
-          </v-icon>
-
-          <!-- Government exam path -->
+          <!-- Government Exam Path -->
           <template v-if="isGovGrade">
+            <v-icon size="18" color="var(--ql-faint)">
+              mdi-chevron-right
+            </v-icon>
+
+            <v-select
+              v-model="filters.government_exam_category_id"
+              class="dark-field filter-select filter-select--wide"
+              :items="governmentExamCategories"
+              item-text="name"
+              item-value="id"
+              placeholder="Government exam category"
+              dense
+              outlined
+              clearable
+              hide-details
+              :loading="loadingGovernmentCategories"
+              @change="onGovernmentExamCategoryChange"
+            />
+
+            <v-icon size="18" color="var(--ql-faint)">
+              mdi-chevron-right
+            </v-icon>
+
             <v-select
               v-model="filters.government_exam_id"
               class="dark-field filter-select filter-select--wide"
@@ -155,6 +174,7 @@
               outlined
               clearable
               hide-details
+              :disabled="!filters.government_exam_category_id"
               :loading="loadingGovernmentExams"
               @change="onGovernmentExamChange"
             />
@@ -180,8 +200,30 @@
             />
           </template>
 
-          <!-- Normal school path: Subject > Term > Lesson -->
-          <template v-else>
+          <!-- School Path -->
+          <template v-else-if="filters.grade_category">
+            <v-icon size="18" color="var(--ql-faint)">
+              mdi-chevron-right
+            </v-icon>
+
+            <v-select
+              v-model="filters.grade_id"
+              class="dark-field filter-select"
+              :items="filteredGrades"
+              item-text="name"
+              item-value="id"
+              placeholder="Grade"
+              dense
+              outlined
+              clearable
+              hide-details
+              @change="onGradeChange"
+            />
+
+            <v-icon size="18" color="var(--ql-faint)">
+              mdi-chevron-right
+            </v-icon>
+
             <v-select
               v-model="filters.subject_id"
               class="dark-field filter-select"
@@ -1032,28 +1074,42 @@ export default {
       ],
 
       filters: {
+        grade_category: null,
         grade_id: null,
         subject_id: null,
         term_id: null,
         lesson_id: null,
+
+        government_exam_category_id: null,
         government_exam_id: null,
         government_exam_subject_id: null,
+
         medium: null,
         difficulty: null,
         review_status: null
       },
+
+      gradeCategoryOptions: [
+        { text: 'Scholarship', value: 'primary' },
+        { text: 'Ordinary Level', value: 'ol' },
+        { text: 'Advanced Level', value: 'al' },
+        { text: 'Government Exams', value: 'gov' }
+      ],
 
       grades: [],
       subjects: [],
       terms: [],
       lessons: [],
       termCounts: {},
+
+      governmentExamCategories: [],
       governmentExams: [],
       governmentExamSubjects: [],
 
       loadingSubjects: false,
       loadingTerms: false,
       loadingLessons: false,
+      loadingGovernmentCategories: false,
       loadingGovernmentExams: false,
       loadingGovernmentSubjects: false,
 
@@ -1137,25 +1193,32 @@ export default {
   },
 
   computed: {
-    // Exclude Government grades from the normal grade filter
     filteredGrades () {
-      return (this.grades || []).filter(
-        grade => !this.isGovernmentGrade(grade.id)
-      )
+      if (!this.filters.grade_category || this.isGovGrade) {
+        return []
+      }
+
+      return (this.grades || []).filter((grade) => {
+        return String(grade.category || '')
+          .toLowerCase()
+          .trim() === this.filters.grade_category
+      })
     },
 
     isGovGrade () {
-      return this.isGovernmentGrade(this.filters.grade_id)
+      return this.filters.grade_category === 'gov'
     },
 
     hasActiveFilters () {
       const f = this.filters
 
       return !!(
+        f.grade_category ||
         f.grade_id ||
         f.subject_id ||
         f.term_id ||
         f.lesson_id ||
+        f.government_exam_category_id ||
         f.government_exam_id ||
         f.government_exam_subject_id ||
         f.medium ||
@@ -1189,27 +1252,58 @@ export default {
       if (this.search && this.search.trim()) {
         chips.push({ key: 'search', label: 'Search', text: `"${this.search.trim()}"` })
       }
+
+      if (f.grade_category) {
+        const category = this.gradeCategoryOptions.find(
+          item => item.value === f.grade_category
+        )
+
+        chips.push({
+          key: 'grade_category',
+          label: 'Category',
+          text: category ? category.text : f.grade_category
+        })
+      }
+
       if (f.grade_id) {
         chips.push({ key: 'grade', label: 'Grade', text: nameFrom(this.grades, f.grade_id) })
       }
+
+      if (f.government_exam_category_id) {
+        chips.push({
+          key: 'gov_category',
+          label: 'Exam category',
+          text: nameFrom(
+            this.governmentExamCategories,
+            f.government_exam_category_id
+          )
+        })
+      }
+
       if (f.government_exam_id) {
         chips.push({ key: 'gov_exam', label: 'Exam', text: nameFrom(this.governmentExams, f.government_exam_id) })
       }
+
       if (f.government_exam_subject_id) {
         chips.push({ key: 'gov_subject', label: 'Exam subject', text: nameFrom(this.governmentExamSubjects, f.government_exam_subject_id) })
       }
+
       if (f.subject_id) {
         chips.push({ key: 'subject', label: 'Subject', text: nameFrom(this.subjects, f.subject_id) })
       }
+
       if (f.term_id) {
         chips.push({ key: 'term', label: 'Term', text: nameFrom(this.terms, f.term_id) })
       }
+
       if (f.lesson_id) {
         chips.push({ key: 'lesson', label: 'Lesson', text: nameFrom(this.lessons, f.lesson_id, 'title') })
       }
+
       if (f.medium) {
         chips.push({ key: 'medium', label: 'Medium', text: this.getMediumShort(f.medium) })
       }
+
       if (f.difficulty) {
         chips.push({ key: 'difficulty', label: 'Difficulty', text: this.capitalize(f.difficulty) })
       }
@@ -1306,53 +1400,51 @@ export default {
       }
     },
 
-    isGovernmentGrade (gradeId) {
-      if (!gradeId) { return false }
-      const grade = this.grades.find(
-        item => Number(item.id) === Number(gradeId)
-      )
-      if (!grade) { return false }
-      const category = String(grade.category || '').toLowerCase().trim()
-      const slug = String(grade.slug || '').toLowerCase().trim()
-      return [
-        'government exam',
-        'government_exam',
-        'government exams',
-        'gov'
-      ].includes(category) || slug === 'gov'
-    },
+    /* ---- Grade Category change ---- */
 
-    async onGradeChange (gradeId) {
+    async onGradeCategoryChange (category) {
+      this.filters.grade_id = null
       this.filters.subject_id = null
       this.filters.term_id = null
       this.filters.lesson_id = null
+
+      this.filters.government_exam_category_id = null
       this.filters.government_exam_id = null
       this.filters.government_exam_subject_id = null
 
       this.subjects = []
       this.lessons = []
       this.termCounts = {}
+
+      this.governmentExamCategories = []
       this.governmentExams = []
       this.governmentExamSubjects = []
 
-      if (!gradeId) {
-        this.applyFilters()
-        return
-      }
-
-      if (this.isGovernmentGrade(gradeId)) {
-        await this.loadGovernmentExams()
-      } else {
-        await this.loadSubjects(gradeId)
-      }
-
       this.applyFilters()
+
+      if (category === 'gov') {
+        await this.loadGovernmentExamCategories()
+      }
     },
 
-    /**
-     * Subject change → reset Term & Lesson, clear related lists.
-     * Lessons are only loaded once a Term is selected (see onTermChange).
-     */
+    /* ---- School path handlers ---- */
+
+    async onGradeChange (gradeId) {
+      this.filters.subject_id = null
+      this.filters.term_id = null
+      this.filters.lesson_id = null
+
+      this.subjects = []
+      this.lessons = []
+      this.termCounts = {}
+
+      this.applyFilters()
+
+      if (gradeId && !this.isGovGrade) {
+        await this.loadSubjects(gradeId)
+      }
+    },
+
     onSubjectChange () {
       this.filters.term_id = null
       this.filters.lesson_id = null
@@ -1428,17 +1520,99 @@ export default {
       }
     },
 
-    async loadGovernmentExams () {
-      this.loadingGovernmentExams = true
+    /* ---- Government Exam path handlers ---- */
+
+    async loadGovernmentExamCategories () {
+      this.loadingGovernmentCategories = true
+
       try {
-        const response = await this.$axios.get('/admin/government-exams', {
-          params: { is_active: 1, per_page: 100 }
-        })
-        this.governmentExams = response.data?.data?.data || []
+        const response = await this.$axios.get(
+          '/admin/government-exam-categories',
+          {
+            params: {
+              is_active: 1,
+              per_page: 100
+            }
+          }
+        )
+
+        if (!this.isGovGrade) { return }
+
+        const result = response.data.data
+
+        this.governmentExamCategories = Array.isArray(result)
+          ? result
+          : (result?.data || [])
+      } catch (error) {
+        console.error('Load exam categories error:', error)
+
+        this.governmentExamCategories = []
+
+        this.notify(
+          'error',
+          'Unable to load government exam categories'
+        )
+      } finally {
+        this.loadingGovernmentCategories = false
+      }
+    },
+
+    async onGovernmentExamCategoryChange (categoryId) {
+      this.filters.government_exam_id = null
+      this.filters.government_exam_subject_id = null
+
+      this.governmentExams = []
+      this.governmentExamSubjects = []
+
+      this.applyFilters()
+
+      if (categoryId) {
+        await this.loadGovernmentExams(categoryId)
+      }
+    },
+
+    async loadGovernmentExams (categoryId) {
+      if (!categoryId) {
+        this.governmentExams = []
+        return
+      }
+
+      this.loadingGovernmentExams = true
+
+      try {
+        const response = await this.$axios.get(
+          '/admin/government-exams',
+          {
+            params: {
+              category_id: categoryId,
+              is_active: 1,
+              per_page: 100
+            }
+          }
+        )
+
+        if (
+          !this.isGovGrade ||
+          Number(this.filters.government_exam_category_id) !==
+          Number(categoryId)
+        ) {
+          return
+        }
+
+        const result = response.data.data
+
+        this.governmentExams = Array.isArray(result)
+          ? result
+          : (result?.data || [])
       } catch (error) {
         console.error('Load government exams error:', error)
+
         this.governmentExams = []
-        this.notify('error', 'Unable to load government exams')
+
+        this.notify(
+          'error',
+          'Unable to load government exams'
+        )
       } finally {
         this.loadingGovernmentExams = false
       }
@@ -1447,24 +1621,45 @@ export default {
     async onGovernmentExamChange (examId) {
       this.filters.government_exam_subject_id = null
       this.governmentExamSubjects = []
+
+      this.applyFilters()
+
       if (examId) {
         await this.loadGovernmentExamSubjects(examId)
       }
-      this.applyFilters()
     },
 
     async loadGovernmentExamSubjects (examId) {
       if (!examId) { this.governmentExamSubjects = []; return }
+
       this.loadingGovernmentSubjects = true
+
       try {
-        const response = await this.$axios.get('/admin/government-exam-subjects', {
-          params: { government_exam_id: examId, is_active: 1, per_page: 100 }
-        })
-        this.governmentExamSubjects = response.data?.data?.data || []
+        const response = await this.$axios.get(
+          '/admin/government-exam-subjects',
+          {
+            params: {
+              government_exam_id: examId,
+              is_active: 1,
+              per_page: 100
+            }
+          }
+        )
+
+        const result = response.data.data
+
+        this.governmentExamSubjects = Array.isArray(result)
+          ? result
+          : (result?.data || [])
       } catch (error) {
         console.error('Load government exam subjects error:', error)
+
         this.governmentExamSubjects = []
-        this.notify('error', 'Unable to load government exam subjects')
+
+        this.notify(
+          'error',
+          'Unable to load government exam subjects'
+        )
       } finally {
         this.loadingGovernmentSubjects = false
       }
@@ -1493,34 +1688,48 @@ export default {
           search: (this.search || '').trim() || undefined
         }
 
+        const f = this.filters
+
+        if (f.grade_category) {
+          params.grade_category = f.grade_category
+        }
+
         if (this.isGovGrade) {
-          if (this.filters.government_exam_id) {
-            params.government_exam_id = this.filters.government_exam_id
+          if (f.government_exam_category_id) {
+            params.government_exam_category_id =
+              f.government_exam_category_id
           }
-          if (this.filters.government_exam_subject_id) {
-            params.government_exam_subject_id = this.filters.government_exam_subject_id
+
+          if (f.government_exam_id) {
+            params.government_exam_id =
+              f.government_exam_id
+          }
+
+          if (f.government_exam_subject_id) {
+            params.government_exam_subject_id =
+              f.government_exam_subject_id
           }
         } else {
-          if (this.filters.grade_id) {
-            params.grade_id = this.filters.grade_id
+          if (f.grade_id) {
+            params.grade_id = f.grade_id
           }
 
-          if (this.filters.subject_id) {
-            params.subject_id = this.filters.subject_id
+          if (f.subject_id) {
+            params.subject_id = f.subject_id
           }
 
-          if (this.filters.term_id) {
-            params.term_id = this.filters.term_id
+          if (f.term_id) {
+            params.term_id = f.term_id
           }
 
-          if (this.filters.lesson_id) {
-            params.lesson_id = this.filters.lesson_id
+          if (f.lesson_id) {
+            params.lesson_id = f.lesson_id
           }
         }
 
-        if (this.filters.medium) { params.medium = this.filters.medium }
-        if (this.filters.difficulty) { params.difficulty = this.filters.difficulty }
-        if (this.filters.review_status) { params.review_status = this.filters.review_status }
+        if (f.medium) { params.medium = f.medium }
+        if (f.difficulty) { params.difficulty = f.difficulty }
+        if (f.review_status) { params.review_status = f.review_status }
 
         const response = await this.$axios.get('/admin/questions', { params })
 
@@ -1632,9 +1841,17 @@ export default {
           this.search = ''
           this.applyFilters()
           break
+        case 'grade_category':
+          this.filters.grade_category = null
+          this.onGradeCategoryChange(null)
+          break
         case 'grade':
           this.filters.grade_id = null
           this.onGradeChange(null)
+          break
+        case 'gov_category':
+          this.filters.government_exam_category_id = null
+          this.onGovernmentExamCategoryChange(null)
           break
         case 'gov_exam':
           this.filters.government_exam_id = null
@@ -1673,12 +1890,16 @@ export default {
       clearTimeout(this.searchTimeout)
 
       this.filters = {
+        grade_category: null,
         grade_id: null,
         subject_id: null,
         term_id: null,
         lesson_id: null,
+
+        government_exam_category_id: null,
         government_exam_id: null,
         government_exam_subject_id: null,
+
         medium: null,
         difficulty: null,
         review_status: null
@@ -1690,6 +1911,8 @@ export default {
       this.subjects = []
       this.lessons = []
       this.termCounts = {}
+
+      this.governmentExamCategories = []
       this.governmentExams = []
       this.governmentExamSubjects = []
 
@@ -1745,16 +1968,6 @@ export default {
 
     /* ======================= EDIT ======================= */
 
-    /**
-     * Opens the edit dialog.
-     *
-     * Term resolution strategy:
-     *   1. Load all lessons for grade + subject (no term filter).
-     *   2. Locate the saved lesson among them.
-     *   3. Read `exam_terms` from that lesson — the first linked term is
-     *      the saved term (given a lesson belongs to one term).
-     *   4. Reload lessons filtered by that term to restrict the dropdown.
-     */
     async editQuestion (question) {
       try {
         this.loading = true
@@ -1845,12 +2058,6 @@ export default {
       }
     },
 
-    /**
-     * Loads lessons for the current grade + subject (no term filter),
-     * then resolves the term from `lesson.exam_terms` and re-loads
-     * lessons scoped to that term so the dropdown only contains
-     * lessons belonging to the saved term.
-     */
     async loadEditLessons () {
       this.editLessons = []
       this.editForm.term_id = null
