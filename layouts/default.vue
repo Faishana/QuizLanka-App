@@ -340,6 +340,14 @@ export default {
           title: 'EDUCATION & CONTENT',
 
           items: [
+
+            /* CONTENT OVERVIEW */
+            {
+              title: 'Content Overview',
+              to: '/content-overview',
+              icon: 'mdi-chart-box-outline'
+            },
+
             /* ACADEMIC MANAGEMENT */
             {
               key: 'academics',
