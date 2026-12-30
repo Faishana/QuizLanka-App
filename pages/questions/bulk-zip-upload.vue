@@ -469,7 +469,7 @@
                 <span
                   v-if="
                     !optionText(row, key) &&
-                    !optionPath(row, key)
+                      !optionPath(row, key)
                   "
                 >
                   —

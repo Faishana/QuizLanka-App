@@ -288,7 +288,7 @@
       </div>
     </v-card>
 
-        <!-- VIEW QUIZ DIALOG -->
+    <!-- VIEW QUIZ DIALOG -->
     <v-dialog
       v-model="viewDialog"
       max-width="960"
@@ -301,8 +301,12 @@
       <v-card class="dialog-card" flat>
         <v-card-title class="dialog-header">
           <div v-if="selectedQuiz" class="dialog-header-content">
-            <div class="dialog-title">{{ selectedQuiz.title }}</div>
-            <div class="dialog-meta">{{ selectedQuiz.topic || 'No topic' }}</div>
+            <div class="dialog-title">
+              {{ selectedQuiz.title }}
+            </div>
+            <div class="dialog-meta">
+              {{ selectedQuiz.topic || 'No topic' }}
+            </div>
           </div>
           <v-spacer />
           <v-btn icon aria-label="Close" @click="viewDialog = false">
@@ -320,35 +324,57 @@
           <template v-else>
             <div class="detail-tiles">
               <div class="detail-tile">
-                <div class="tile-label">{{ selectedQuiz.government_exam_subject_id ? 'Government Exam' : 'Grade' }}</div>
-                <div class="tile-value">{{ gradeName(selectedQuiz) }}</div>
+                <div class="tile-label">
+                  {{ selectedQuiz.government_exam_subject_id ? 'Government Exam' : 'Grade' }}
+                </div>
+                <div class="tile-value">
+                  {{ gradeName(selectedQuiz) }}
+                </div>
               </div>
               <div class="detail-tile">
-                <div class="tile-label">Subject</div>
-                <div class="tile-value">{{ subjectName(selectedQuiz) }}</div>
+                <div class="tile-label">
+                  Subject
+                </div>
+                <div class="tile-value">
+                  {{ subjectName(selectedQuiz) }}
+                </div>
               </div>
               <div class="detail-tile">
-                <div class="tile-label">Medium</div>
-                <div class="tile-value">{{ mediumLabel(selectedQuiz.medium) }}</div>
+                <div class="tile-label">
+                  Medium
+                </div>
+                <div class="tile-value">
+                  {{ mediumLabel(selectedQuiz.medium) }}
+                </div>
               </div>
               <div class="detail-tile">
-                <div class="tile-label">Time limit</div>
-                <div class="tile-value">{{ selectedQuiz.time_limit_minutes ? selectedQuiz.time_limit_minutes + ' minutes' : '-' }}</div>
+                <div class="tile-label">
+                  Time limit
+                </div>
+                <div class="tile-value">
+                  {{ selectedQuiz.time_limit_minutes ? selectedQuiz.time_limit_minutes + ' minutes' : '-' }}
+                </div>
               </div>
             </div>
 
             <div class="detail-description">
-              <div class="tile-label">Description</div>
+              <div class="tile-label">
+                Description
+              </div>
               <div>{{ selectedQuiz.description || 'No description provided' }}</div>
             </div>
 
-            <div class="questions-heading">Questions ({{ questionList.length }})</div>
+            <div class="questions-heading">
+              Questions ({{ questionList.length }})
+            </div>
 
             <div v-for="(question, index) in questionList" :key="question.id || index" class="quiz-question">
               <div class="question-header">
                 <span class="question-number">{{ index + 1 }}</span>
                 <div class="question-content">
-                  <div class="question-text">{{ question.question_text }}</div>
+                  <div class="question-text">
+                    {{ question.question_text }}
+                  </div>
                   <div v-if="question.admin_preview_url" class="question-image-wrapper">
                     <v-img :src="question.admin_preview_url" max-height="350" contain />
                   </div>
@@ -374,22 +400,32 @@
               </div>
 
               <div v-if="question.explanation" class="explanation-box">
-                <div class="explanation-heading">Explanation</div>
-                <div class="explanation-text">{{ question.explanation }}</div>
+                <div class="explanation-heading">
+                  Explanation
+                </div>
+                <div class="explanation-text">
+                  {{ question.explanation }}
+                </div>
               </div>
             </div>
 
-            <div v-if="!questionList.length" class="dialog-empty">No questions found in this quiz.</div>
+            <div v-if="!questionList.length" class="dialog-empty">
+              No questions found in this quiz.
+            </div>
           </template>
         </v-card-text>
 
         <v-divider class="dialog-divider" />
         <v-card-actions class="dialog-footer">
           <v-btn v-if="selectedQuiz && canEditQuiz" outlined class="edit-dialog-btn" @click="editSelectedQuiz">
-            <v-icon left size="17">mdi-pencil-outline</v-icon> Edit
+            <v-icon left size="17">
+              mdi-pencil-outline
+            </v-icon> Edit
           </v-btn>
           <v-spacer />
-          <v-btn text class="clear-btn" @click="viewDialog = false">Close</v-btn>
+          <v-btn text class="clear-btn" @click="viewDialog = false">
+            Close
+          </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -398,15 +434,27 @@
     <v-dialog v-model="deleteDialog" max-width="440" content-class="mq-dialog" :persistent="deleting">
       <v-card class="dialog-card">
         <v-card-text class="delete-body">
-          <div class="delete-icon"><v-icon size="44">mdi-delete-alert-outline</v-icon></div>
-          <div class="delete-title">Delete this quiz?</div>
-          <div class="delete-name">{{ quizToDelete ? quizToDelete.title : '' }}</div>
+          <div class="delete-icon">
+            <v-icon size="44">
+              mdi-delete-alert-outline
+            </v-icon>
+          </div>
+          <div class="delete-title">
+            Delete this quiz?
+          </div>
+          <div class="delete-name">
+            {{ quizToDelete ? quizToDelete.title : '' }}
+          </div>
           <div>This action cannot be undone.</div>
         </v-card-text>
         <v-card-actions class="dialog-footer">
           <v-spacer />
-          <v-btn text class="clear-btn" :disabled="deleting" @click="deleteDialog = false">Cancel</v-btn>
-          <v-btn class="danger-btn" :loading="deleting" @click="deleteQuiz">Delete quiz</v-btn>
+          <v-btn text class="clear-btn" :disabled="deleting" @click="deleteDialog = false">
+            Cancel
+          </v-btn>
+          <v-btn class="danger-btn" :loading="deleting" @click="deleteQuiz">
+            Delete quiz
+          </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
