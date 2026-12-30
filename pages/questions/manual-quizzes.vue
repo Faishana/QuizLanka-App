@@ -94,7 +94,7 @@
       </v-btn>
     </v-card>
 
-    <v-card v-else flat class="panel-card list-card">
+    <v-card v-else flat class="panel-card list-card mt-4">
       <div class="list-toolbar">
         <span class="list-title">Quiz List</span>
         <v-chip small class="chip-cyan">
@@ -288,115 +288,69 @@
       </div>
     </v-card>
 
-    <!-- VIEW QUIZ DIALOG -->
-    <v-dialog v-model="viewDialog" max-width="900" scrollable>
-      <v-card class="dialog-card">
+        <!-- VIEW QUIZ DIALOG -->
+    <v-dialog
+      v-model="viewDialog"
+      max-width="960"
+      content-class="mq-dialog"
+      overlay-color="#020617"
+      :overlay-opacity="0.75"
+      :fullscreen="$vuetify.breakpoint.xsOnly"
+      scrollable
+    >
+      <v-card class="dialog-card" flat>
         <v-card-title class="dialog-header">
           <div v-if="selectedQuiz" class="dialog-header-content">
-            <div class="dialog-title">
-              {{ selectedQuiz.title }}
-            </div>
-            <div class="dialog-meta">
-              {{ selectedQuiz.topic || 'No topic' }}
-            </div>
+            <div class="dialog-title">{{ selectedQuiz.title }}</div>
+            <div class="dialog-meta">{{ selectedQuiz.topic || 'No topic' }}</div>
           </div>
           <v-spacer />
-          <v-btn icon class="close-btn" @click="viewDialog = false">
+          <v-btn icon aria-label="Close" @click="viewDialog = false">
             <v-icon>mdi-close</v-icon>
           </v-btn>
         </v-card-title>
-
         <v-divider class="dialog-divider" />
 
         <v-card-text class="dialog-body">
           <div v-if="!selectedQuiz" class="dialog-loading">
-            <v-progress-circular indeterminate color="var(--ql-accent)" size="36" />
+            <v-progress-circular indeterminate size="36" />
             <div>Loading quiz...</div>
           </div>
 
           <template v-else>
             <div class="detail-tiles">
               <div class="detail-tile">
-                <div class="tile-label">
-                  {{ selectedQuiz.government_exam_subject_id ? 'Government Exam' : 'Grade' }}
-                </div>
-                <div class="tile-value">
-                  {{ gradeName(selectedQuiz) }}
-                </div>
+                <div class="tile-label">{{ selectedQuiz.government_exam_subject_id ? 'Government Exam' : 'Grade' }}</div>
+                <div class="tile-value">{{ gradeName(selectedQuiz) }}</div>
               </div>
               <div class="detail-tile">
-                <div class="tile-label">
-                  Subject
-                </div>
-                <div class="tile-value">
-                  {{ subjectName(selectedQuiz) }}
-                </div>
+                <div class="tile-label">Subject</div>
+                <div class="tile-value">{{ subjectName(selectedQuiz) }}</div>
               </div>
               <div class="detail-tile">
-                <div class="tile-label">
-                  Medium
-                </div>
-                <div class="tile-value">
-                  {{ mediumLabel(selectedQuiz.medium) }}
-                </div>
+                <div class="tile-label">Medium</div>
+                <div class="tile-value">{{ mediumLabel(selectedQuiz.medium) }}</div>
               </div>
               <div class="detail-tile">
-                <div class="tile-label">
-                  Time limit
-                </div>
-                <div class="tile-value">
-                  {{ selectedQuiz.time_limit_minutes ? selectedQuiz.time_limit_minutes + ' minutes' : '-' }}
-                </div>
+                <div class="tile-label">Time limit</div>
+                <div class="tile-value">{{ selectedQuiz.time_limit_minutes ? selectedQuiz.time_limit_minutes + ' minutes' : '-' }}</div>
               </div>
             </div>
 
             <div class="detail-description">
-              <div class="tile-label">
-                Description
-              </div>
-              <div class="description-text">
-                {{ selectedQuiz.description || 'No description provided' }}
-              </div>
+              <div class="tile-label">Description</div>
+              <div>{{ selectedQuiz.description || 'No description provided' }}</div>
             </div>
 
-            <div class="questions-heading">
-              Questions ({{ questionList.length }})
-            </div>
+            <div class="questions-heading">Questions ({{ questionList.length }})</div>
 
-            <div
-              v-for="(question, index) in questionList"
-              :key="question.id || index"
-              class="quiz-question"
-            >
+            <div v-for="(question, index) in questionList" :key="question.id || index" class="quiz-question">
               <div class="question-header">
                 <span class="question-number">{{ index + 1 }}</span>
-
                 <div class="question-content">
-                  <div class="question-text">
-                    {{ question.question_text }}
-                  </div>
-
-                  <!-- Question Image -->
-                  <div
-                    v-if="question.admin_preview_url"
-                    class="question-image-wrapper"
-                  >
-                    <v-img
-                      :src="question.admin_preview_url"
-                      max-width="500"
-                      max-height="350"
-                      contain
-                      class="question-image"
-                    >
-                      <template #placeholder>
-                        <div class="image-placeholder">
-                          <v-progress-circular
-                            indeterminate
-                            color="var(--ql-accent)"
-                          />
-                        </div>
-                      </template>
-                    </v-img>
+                  <div class="question-text">{{ question.question_text }}</div>
+                  <div v-if="question.admin_preview_url" class="question-image-wrapper">
+                    <v-img :src="question.admin_preview_url" max-height="350" contain />
                   </div>
                 </div>
               </div>
@@ -409,97 +363,50 @@
                   :class="{ 'quiz-option--correct': isCorrect(question, option) }"
                 >
                   <span class="option-key">{{ option.option_key }}</span>
-
                   <div class="option-content">
-                    <span class="option-text">
-                      {{ option.option_text }}
-                    </span>
-
-                    <v-img
-                      v-if="option.option_image"
-                      :src="option.option_image"
-                      max-width="220"
-                      max-height="160"
-                      contain
-                      class="option-image"
-                    />
+                    <span class="option-text">{{ option.option_text }}</span>
+                    <v-img v-if="option.option_image" :src="option.option_image" max-width="220" max-height="160" contain />
                   </div>
-
-                  <v-icon
-                    v-if="isCorrect(question, option)"
-                    size="18"
-                    color="var(--ql-green-text)"
-                  >
-                    mdi-check-circle
-                  </v-icon>
+                  <span v-if="isCorrect(question, option)" class="correct-tag">
+                    <v-icon size="18">mdi-check-circle</v-icon> Correct
+                  </span>
                 </div>
               </div>
 
               <div v-if="question.explanation" class="explanation-box">
-                <div class="explanation-heading">
-                  Explanation
-                </div>
-                <div class="explanation-text">
-                  {{ question.explanation }}
-                </div>
+                <div class="explanation-heading">Explanation</div>
+                <div class="explanation-text">{{ question.explanation }}</div>
               </div>
             </div>
 
-            <div v-if="!questionList.length" class="dialog-empty">
-              No questions found in this quiz.
-            </div>
+            <div v-if="!questionList.length" class="dialog-empty">No questions found in this quiz.</div>
           </template>
         </v-card-text>
 
         <v-divider class="dialog-divider" />
-
         <v-card-actions class="dialog-footer">
-          <v-btn
-            v-if="selectedQuiz"
-            outlined
-            class="edit-dialog-btn"
-            @click="editSelectedQuiz"
-          >
-            <v-icon left size="17">
-              mdi-pencil-outline
-            </v-icon>
-            Edit
+          <v-btn v-if="selectedQuiz && canEditQuiz" outlined class="edit-dialog-btn" @click="editSelectedQuiz">
+            <v-icon left size="17">mdi-pencil-outline</v-icon> Edit
           </v-btn>
           <v-spacer />
-          <v-btn text class="clear-btn" @click="viewDialog = false">
-            Close
-          </v-btn>
+          <v-btn text class="clear-btn" @click="viewDialog = false">Close</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
     <!-- DELETE DIALOG -->
-    <v-dialog v-model="deleteDialog" max-width="440">
+    <v-dialog v-model="deleteDialog" max-width="440" content-class="mq-dialog" :persistent="deleting">
       <v-card class="dialog-card">
         <v-card-text class="delete-body">
-          <div class="delete-icon">
-            <v-icon size="40">
-              mdi-delete-alert-outline
-            </v-icon>
-          </div>
-          <div class="delete-title">
-            Delete Manual Quiz?
-          </div>
-          <div class="delete-name">
-            {{ quizToDelete ? quizToDelete.title : '' }}
-          </div>
-          <div class="delete-message">
-            Are you sure you want to delete this quiz? This action cannot be undone.
-          </div>
+          <div class="delete-icon"><v-icon size="44">mdi-delete-alert-outline</v-icon></div>
+          <div class="delete-title">Delete this quiz?</div>
+          <div class="delete-name">{{ quizToDelete ? quizToDelete.title : '' }}</div>
+          <div>This action cannot be undone.</div>
         </v-card-text>
         <v-card-actions class="dialog-footer">
           <v-spacer />
-          <v-btn text class="clear-btn" @click="deleteDialog = false">
-            Cancel
-          </v-btn>
-          <v-btn class="danger-btn" :loading="deleting" @click="deleteQuiz">
-            Delete
-          </v-btn>
+          <v-btn text class="clear-btn" :disabled="deleting" @click="deleteDialog = false">Cancel</v-btn>
+          <v-btn class="danger-btn" :loading="deleting" @click="deleteQuiz">Delete quiz</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -543,6 +450,8 @@ export default {
       loading: false,
       deleting: false,
       requestId: 0,
+
+      viewRequestId: 0,
 
       quizzes: [],
       total: 0,
@@ -649,19 +558,42 @@ export default {
     },
 
     async viewQuiz (item) {
-      try {
-        this.selectedQuiz = null
-        this.viewDialog = true
+      if (!item || !item.id) { return }
 
+      const myRequest = ++this.viewRequestId
+
+      this.selectedQuiz = null
+      this.viewDialog = true
+
+      try {
         const response = await this.$axios.$get(
           `/admin/manual-quizzes/${item.id}`
         )
 
+        if (
+          myRequest !== this.viewRequestId ||
+          !this.viewDialog
+        ) {
+          return
+        }
+
         this.selectedQuiz = response.data || response
       } catch (error) {
+        if (
+          myRequest !== this.viewRequestId ||
+          !this.viewDialog
+        ) {
+          return
+        }
+
         console.error('View manual quiz error:', error)
+
         this.viewDialog = false
-        this.showMessage('Unable to load quiz details.', 'error')
+
+        this.showMessage(
+          'Unable to load quiz details.',
+          'error'
+        )
       }
     },
 
@@ -783,425 +715,152 @@ export default {
 }
 </script>
 
-<style scoped>
-/* =========================================================
-   PAGE
-========================================================= */
-.manual-quizzes-page { padding-bottom: 40px; }
-
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 22px;
+<style>
+/* Theme tokens: your --ql-* variables win; the fallbacks follow Vuetify light/dark */
+.manual-quizzes-page, .mq-dialog {
+  --bg: var(--ql-panel, #ffffff);
+  --soft: var(--ql-inset, #f6f8fb);
+  --line: var(--ql-edge, #e2e8f0);
+  --text: var(--ql-text, #0f172a);
+  --muted: var(--ql-muted, #526077);
+  --accent: var(--ql-accent, #0e7490);
+  --on-accent: var(--ql-on-accent, #ffffff);
+  --tint: var(--ql-accent-soft, rgba(8,145,178,.11));
+  --violet: var(--ql-violet-text, #6d28d9);
+  --violet-bg: var(--ql-violet-soft, rgba(124,58,237,.11));
+  --green: var(--ql-green-text, #15803d);
+  --green-bg: var(--ql-green-soft, rgba(22,163,74,.12));
+  --amber: var(--ql-amber-text, #a16207);
+  --amber-bg: var(--ql-amber-soft, rgba(202,138,4,.13));
+  --red: var(--ql-red, #dc2626);
 }
-.page-title { font-size: 28px; font-weight: 800; color: var(--ql-text); margin: 0; }
-.page-subtitle { color: var(--ql-muted); font-size: 14px; margin: 6px 0 0; }
-.header-actions { display: flex; align-items: center; gap: 10px; }
-.refresh-btn { color: var(--ql-accent) !important; }
-
-.primary-btn {
-  background: var(--ql-accent) !important;
-  color: var(--ql-on-accent) !important;
-  font-weight: 700;
-  text-transform: none;
-  box-shadow: none !important;
+.theme--dark .manual-quizzes-page, .theme--dark .mq-dialog {
+  --bg: var(--ql-panel, #111827);
+  --soft: var(--ql-inset, #0b1220);
+  --line: var(--ql-edge, #2b3850);
+  --text: var(--ql-text, #f1f5f9);
+  --muted: var(--ql-muted, #9fb0c7);
+  --accent: var(--ql-accent, #22d3ee);
+  --on-accent: var(--ql-on-accent, #06232b);
+  --violet: var(--ql-violet-text, #c4b5fd);
+  --green: var(--ql-green-text, #4ade80);
+  --amber: var(--ql-amber-text, #fbbf24);
+  --red: var(--ql-red, #f87171);
 }
-.danger-btn {
-  background: var(--ql-red) !important;
-  color: #ffffff !important;
-  font-weight: 700;
-  text-transform: none;
-}
-.clear-btn { color: var(--ql-muted) !important; text-transform: none; font-weight: 600; }
+.manual-quizzes-page { padding-bottom: 40px; color: var(--text); }
+.manual-quizzes-page .v-icon, .mq-dialog .v-icon { color: inherit !important; }
+.manual-quizzes-page .page-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; }
+.manual-quizzes-page .page-title { font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+.manual-quizzes-page .page-subtitle { margin: 4px 0 0; color: var(--muted); }
+.manual-quizzes-page .header-actions { display: flex; gap: 10px; align-items: center; }
+.manual-quizzes-page .refresh-btn { color: var(--accent); border: 1px solid var(--line); }
+.manual-quizzes-page .primary-btn { background: var(--accent) !important; color: var(--on-accent) !important; }
+.manual-quizzes-page .v-btn, .mq-dialog .v-btn { text-transform: none; letter-spacing: 0; font-weight: 700; border-radius: 10px; }
+.manual-quizzes-page .v-btn--icon, .mq-dialog .v-btn--icon { border-radius: 10px; }
 
-.edit-dialog-btn {
-  border-color: var(--ql-amber-text) !important;
-  color: var(--ql-amber-text) !important;
-  text-transform: none;
-  font-weight: 700;
-}
+.manual-quizzes-page .summary-card, .manual-quizzes-page .panel-card { background: var(--bg) !important; border: 1px solid var(--line); border-radius: 14px; color: var(--text); }
+.manual-quizzes-page .summary-card { display: flex; align-items: center; gap: 12px; padding: 16px; height: 100%; }
+.manual-quizzes-page .summary-icon { display: grid; place-items: center; flex: 0 0 42px; height: 42px; border-radius: 12px; }
+.manual-quizzes-page .summary-label { color: var(--muted); font-size: 12px; }
+.manual-quizzes-page .summary-value { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.manual-quizzes-page .cyan, .manual-quizzes-page .chip-cyan { background: var(--tint) !important; color: var(--accent) !important; }
+.manual-quizzes-page .purple, .manual-quizzes-page .chip-violet { background: var(--violet-bg) !important; color: var(--violet) !important; }
+.manual-quizzes-page .green, .manual-quizzes-page .chip-green { background: var(--green-bg) !important; color: var(--green) !important; }
+.manual-quizzes-page .amber { background: var(--amber-bg); color: var(--amber); }
 
-.panel-card {
-  box-shadow: var(--ql-shadow) !important;
-  background: var(--ql-panel) !important;
-  border: 1px solid var(--ql-edge) !important;
-  border-radius: 14px !important;
-}
+.manual-quizzes-page .state-card { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 300px; padding: 32px; text-align: center; }
+.manual-quizzes-page .state-icon { color: var(--muted); }
+.manual-quizzes-page .state-title { margin-top: 14px; font-size: 17px; font-weight: 800; }
+.manual-quizzes-page .state-subtitle { color: var(--muted); }
 
-/* =========================================================
-   SUMMARY
-========================================================= */
-
-.question-content {
-  flex: 1;
-  min-width: 0;
-}
-
-.question-content {
-  flex: 1;
-  min-width: 0;
-}
-
-.question-image-wrapper {
-  margin-top: 16px;
-  padding: 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(148, 163, 184, 0.15);
-  border-radius: 12px;
-  width: fit-content;
-  max-width: 100%;
-}
-
-.question-image {
-  border-radius: 8px;
-}
-
-.image-placeholder {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 120px;
-}
-
-.option-content {
-  flex: 1;
-  min-width: 0;
-}
-
-.option-image {
-  margin-top: 8px;
-  border-radius: 8px;
-}
-
-.summary-row { margin-bottom: 8px; }
-.summary-card {
-  box-shadow: var(--ql-shadow);
-  min-height: 86px;
-  padding: 16px;
-  border-radius: 14px;
-  background: var(--ql-panel);
-  border: 1px solid var(--ql-edge);
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-.summary-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 11px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.summary-icon.cyan { background: var(--ql-accent-soft); color: var(--ql-accent); }
-.summary-icon.purple { background: var(--ql-violet-soft); color: var(--ql-violet-text); }
-.summary-icon.green { background: var(--ql-green-soft); color: var(--ql-green-text); }
-.summary-icon.amber { background: var(--ql-amber-soft); color: var(--ql-amber-text); }
-.summary-label { color: var(--ql-faint); font-size: 11px; font-weight: 600; margin-bottom: 3px; }
-.summary-value { color: var(--ql-text); font-size: 22px; font-weight: 800; }
-
-/* =========================================================
-   STATES
-========================================================= */
-.state-card {
-  min-height: 300px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 32px;
-}
-.state-icon {
-  width: 72px;
-  height: 72px;
-  border-radius: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--ql-inset);
-  color: var(--ql-faint);
-}
-.state-title { color: var(--ql-text-2); font-size: 17px; font-weight: 800; margin-top: 16px; }
-.state-subtitle { color: var(--ql-faint); font-size: 13px; margin-top: 6px; }
-
-/* =========================================================
-   LIST VIEW
-========================================================= */
-.list-card { overflow: hidden; }
-
-.list-toolbar {
+.manual-quizzes-page .list-card { overflow: hidden; }
+.manual-quizzes-page .list-toolbar {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--ql-edge);
+  padding: 18px 20px 14px;
 }
-.list-title { color: var(--ql-text); font-size: 16px; font-weight: 700; }
+.manual-quizzes-page .list-title { font-size: 16px; font-weight: 800; }
+.manual-quizzes-page .list-head, .manual-quizzes-page .list-row { display: grid; grid-template-columns: minmax(200px,1fr) 96px 130px 90px 76px 70px 96px 86px 112px; column-gap: 12px; align-items: center; padding: 10px 20px; border-top: 1px solid var(--line); }
+.manual-quizzes-page .list-head { background: var(--soft); color: var(--muted); font-size: 12px; font-weight: 700; }
+.manual-quizzes-page .list-row { min-height: 70px; cursor: pointer; box-shadow: inset 3px 0 transparent; }
+.manual-quizzes-page .list-row:hover { background: var(--soft); }
+.manual-quizzes-page .list-row:hover, .manual-quizzes-page .list-row:focus-visible { box-shadow: inset 3px 0 var(--accent); }
+.manual-quizzes-page .list-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.manual-quizzes-page .col-title { min-width: 0; overflow-wrap: anywhere; }
+.manual-quizzes-page .quiz-title { font-weight: 700; }
+.manual-quizzes-page .quiz-topic, .manual-quizzes-page .row-meta, .manual-quizzes-page .cell-muted { color: var(--muted); font-size: 12.5px; }
+.manual-quizzes-page .row-meta { display: none; margin-top: 4px; }
+.manual-quizzes-page .col-questions { text-align: center; font-weight: 800; }
+.manual-quizzes-page .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+.manual-quizzes-page .status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.manual-quizzes-page .status-pill--active { background: var(--green-bg); color: var(--green); }
+.manual-quizzes-page .status-pill--inactive { background: var(--soft); color: var(--muted); }
+.manual-quizzes-page .row-actions { display: flex; justify-content: flex-end; }
+.manual-quizzes-page .act-view { color: var(--accent); }
+.manual-quizzes-page .act-edit { color: var(--amber); }
+.manual-quizzes-page .act-delete { color: var(--red); }
+.manual-quizzes-page .list-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.manual-quizzes-page .per-page { display: flex; align-items: center; gap: 10px; }
+.manual-quizzes-page .per-page-select { width: 90px; }
+.manual-quizzes-page .list-pagination { margin-left: auto; width: auto; }
+.manual-quizzes-page .v-pagination__item:not(.v-pagination__item--active), .manual-quizzes-page .v-pagination__navigation { background: var(--soft) !important; color: var(--text) !important; }
+.manual-quizzes-page .v-pagination__item--active { color: var(--on-accent) !important; }
 
-.list-head,
-.list-row {
-  display: grid;
-  grid-template-columns:
-    minmax(220px, 1fr)
-    100px
-    140px
-    90px
-    90px
-    80px
-    100px
-    100px
-    124px;
-  align-items: center;
-  column-gap: 14px;
-  padding: 0 20px;
-}
+.mq-dialog { border-radius: 16px; }
+.mq-dialog .dialog-card { background: var(--bg) !important; color: var(--text); }
+.mq-dialog .dialog-header { flex-wrap: nowrap; align-items: flex-start; padding: 18px 22px; }
+.mq-dialog .dialog-header-content { min-width: 0; }
+.mq-dialog .dialog-title { font-size: 20px; font-weight: 800; line-height: 1.4; word-break: break-word; }
+.mq-dialog .dialog-meta, .mq-dialog .tile-label { color: var(--muted); font-size: 12px; font-weight: 500; }
+.mq-dialog .dialog-divider { border-color: var(--line) !important; }
+.mq-dialog .dialog-body { padding: 20px 22px !important; color: var(--text) !important; }
+.mq-dialog .dialog-footer { padding: 12px 20px; }
+.mq-dialog .dialog-loading, .mq-dialog .dialog-empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+.mq-dialog .detail-tiles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.mq-dialog .detail-tile, .mq-dialog .detail-description { padding: 12px 14px; background: var(--soft); border-radius: 10px; overflow-wrap: anywhere; }
+.mq-dialog .tile-value { font-weight: 700; }
+.mq-dialog .detail-description { margin-top: 10px; white-space: normal; }
+.mq-dialog .questions-heading { margin: 24px 0 12px; font-size: 16px; font-weight: 800; }
+.mq-dialog .quiz-question { margin-bottom: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; }
+.mq-dialog .question-header { display: flex; gap: 12px; }
+.mq-dialog .question-number { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border-radius: 9px; background: var(--violet-bg); color: var(--violet); font-weight: 800; }
+.mq-dialog .question-content, .mq-dialog .option-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mq-dialog .question-text { font-size: 15.5px; line-height: 1.75; white-space: pre-wrap; }
+.mq-dialog .question-image-wrapper { margin-top: 12px; max-width: 100%; width: 500px; }
+.mq-dialog .options-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-top: 16px; }
+.mq-dialog .quiz-option { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.mq-dialog .option-key { display: grid; place-items: center; flex: 0 0 28px; height: 28px; border-radius: 8px; background: var(--soft); font-weight: 800; }
+.mq-dialog .option-text { white-space: pre-wrap; }
+.mq-dialog .quiz-option--correct { border-color: var(--green); background: var(--green-bg); }
+.mq-dialog .correct-tag { display: flex; align-items: center; gap: 4px; color: var(--green); font-size: 12px; font-weight: 700; }
+.mq-dialog .explanation-box { margin-top: 14px; padding: 12px 14px; background: var(--tint); border-radius: 10px; }
+.mq-dialog .explanation-heading { color: var(--accent); font-weight: 800; font-size: 13px; }
+.mq-dialog .explanation-text { white-space: pre-wrap; line-height: 1.7; }
+.mq-dialog .edit-dialog-btn { color: var(--amber); }
+.mq-dialog .clear-btn { color: var(--muted); }
+.mq-dialog .danger-btn { background: var(--red) !important; color: var(--bg) !important; }
+.mq-dialog .delete-body { padding: 28px !important; text-align: center; color: var(--text) !important; }
+.mq-dialog .delete-icon, .mq-dialog .delete-name { color: var(--red); }
+.mq-dialog .delete-title { margin: 12px 0 6px; font-size: 19px; font-weight: 800; }
+.mq-dialog .delete-name { font-weight: 700; margin-bottom: 8px; overflow-wrap: anywhere; }
 
-.list-head {
-  min-height: 44px;
-  background: var(--ql-subtle);
-  border-bottom: 1px solid var(--ql-edge);
-  color: var(--ql-faint);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
-.list-head .col-questions,
-.list-head .col-actions,
-.list-row .col-questions,
-.list-row .col-actions { text-align: right; }
-
-.list-row {
-  min-height: 68px;
-  padding-top: 10px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--ql-edge);
-  border-left: 3px solid transparent;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-.list-row:hover,
-.list-row:focus-visible {
-  background: var(--ql-hover);
-  border-left-color: var(--ql-accent);
-  outline: none;
-}
-
-.col-title { min-width: 0; }
-.quiz-title {
-  color: var(--ql-text);
-  font-size: 14.5px;
-  font-weight: 700;
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.quiz-topic { color: var(--ql-faint); font-size: 12px; margin-top: 2px; }
-.row-meta { display: none; color: var(--ql-faint); font-size: 11.5px; margin-top: 4px; }
-
-.cell-muted { color: var(--ql-muted); font-size: 13px; }
-
-.chip-cyan { background: var(--ql-accent-soft) !important; color: var(--ql-accent) !important; }
-.chip-violet { background: var(--ql-violet-soft) !important; color: var(--ql-violet-text) !important; }
-.chip-green { background: var(--ql-green-soft) !important; color: var(--ql-green-text) !important; }
-
-.question-stat { color: var(--ql-accent); font-size: 14px; font-weight: 800; }
-
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border-radius: 20px;
-  font-size: 11.5px;
-  font-weight: 700;
-}
-.status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.status-pill--active { background: var(--ql-green-soft); color: var(--ql-green-text); }
-.status-pill--inactive { background: var(--ql-neutral-soft); color: var(--ql-muted); }
-
-.row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
-.act-view { color: var(--ql-accent) !important; }
-.act-edit { color: var(--ql-amber-text) !important; }
-.act-edit:hover { color: var(--ql-amber-text) !important; }
-.act-delete { color: var(--ql-faint) !important; }
-.act-delete:hover { color: var(--ql-red) !important; }
-
-/* footer */
-.list-footer {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--ql-edge);
-}
-.per-page { display: flex; align-items: center; gap: 10px; color: var(--ql-muted); font-size: 12.5px; }
-.per-page-select { width: 82px; }
-.range-text { color: var(--ql-muted); font-size: 12.5px; }
-.list-pagination { margin-left: auto; }
-
-.dark-field ::v-deep .v-input__slot { background: var(--ql-field-solid) !important; min-height: 34px !important; }
-.dark-field ::v-deep fieldset { border-color: var(--ql-edge-strong) !important; }
-.dark-field ::v-deep .v-select__selection { color: var(--ql-text) !important; }
-.dark-field ::v-deep .v-icon { color: var(--ql-faint) !important; }
-
-/* =========================================================
-   DIALOGS
-========================================================= */
-.dialog-card {
-  background: var(--ql-panel) !important;
-  border: 1px solid var(--ql-edge) !important;
-  border-radius: 16px !important;
-}
-.dialog-header { display: flex; align-items: flex-start; padding: 20px 22px !important; }
-.dialog-header-content { min-width: 0; }
-.dialog-title { color: var(--ql-text); font-size: 19px; font-weight: 800; line-height: 1.4; }
-.dialog-meta { color: var(--ql-faint); font-size: 12px; margin-top: 4px; }
-.close-btn { color: var(--ql-faint) !important; }
-.dialog-divider { border-color: var(--ql-edge) !important; }
-.dialog-body { max-height: 70vh; padding: 20px 22px 24px !important; }
-.dialog-footer { padding: 12px 20px !important; }
-
-.dialog-loading {
-  min-height: 240px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  color: var(--ql-faint);
-  font-size: 13px;
-}
-.dialog-empty { padding: 32px; text-align: center; color: var(--ql-faint); font-size: 13px; }
-
-.detail-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.detail-tile { padding: 12px 14px; border-radius: 10px; background: var(--ql-inset); border: 1px solid var(--ql-edge); }
-.tile-label { color: var(--ql-faint); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
-.tile-value { color: var(--ql-text-2); font-size: 13.5px; font-weight: 700; margin-top: 4px; }
-
-.detail-description { margin-top: 18px; }
-.description-text { color: var(--ql-muted); font-size: 13.5px; line-height: 1.6; margin-top: 4px; }
-
-.questions-heading {
-  color: var(--ql-text);
-  font-size: 15px;
-  font-weight: 800;
-  margin: 24px 0 4px;
-  padding-top: 18px;
-  border-top: 1px solid var(--ql-edge);
-}
-
-.quiz-question { padding: 18px 0; border-bottom: 1px solid var(--ql-edge); }
-.quiz-question:last-child { border-bottom: none; }
-.question-header { display: flex; align-items: flex-start; gap: 12px; }
-.question-number {
-  min-width: 30px;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  background: var(--ql-violet-soft);
-  color: var(--ql-violet-text);
-  font-size: 12px;
-  font-weight: 800;
-}
-.question-text { color: #f8fafc; font-size: 14.5px; line-height: 1.6; padding-top: 3px; white-space: pre-wrap; }
-
-.options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 14px; }
-.quiz-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 11px;
-  border-radius: 9px;
-  border: 1px solid var(--ql-edge);
-  background: var(--ql-inset);
-}
-.quiz-option--correct { border-color: var(--ql-green-border); background: var(--ql-green-faint); }
-.option-key {
-  width: 26px;
-  height: 26px;
-  flex: 0 0 26px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 7px;
-  background: var(--ql-raised);
-  color: var(--ql-accent);
-  font-size: 11px;
-  font-weight: 800;
-}
-.quiz-option--correct .option-key { background: #4ade80; color: #052e16; }
-.option-text { flex: 1; color: #cbd5e1; font-size: 13px; line-height: 1.5; }
-
-.explanation-box {
-  margin-top: 14px;
-  padding: 11px 14px;
-  border-left: 3px solid var(--ql-accent);
-  border-radius: 8px;
-  background: var(--ql-hover);
-}
-.explanation-heading { color: var(--ql-accent); font-size: 11.5px; font-weight: 800; }
-.explanation-text { color: var(--ql-muted); font-size: 12.5px; line-height: 1.65; margin-top: 4px; white-space: pre-wrap; }
-
-.delete-body { text-align: center; padding: 30px 28px 14px !important; }
-.delete-icon {
-  width: 68px;
-  height: 68px;
-  margin: 0 auto;
-  border-radius: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--ql-red-faint);
-  color: var(--ql-red);
-}
-.delete-title { color: var(--ql-text); font-size: 19px; font-weight: 800; margin-top: 16px; }
-.delete-name { color: var(--ql-red); font-size: 13.5px; font-weight: 700; margin-top: 6px; }
-.delete-message { color: var(--ql-faint); font-size: 12.5px; line-height: 1.6; margin-top: 12px; }
-
-/* =========================================================
-   RESPONSIVE
-========================================================= */
 @media (max-width: 1350px) {
-  .list-head,
-  .list-row {
-    grid-template-columns: minmax(200px, 1fr) 100px 140px 90px 90px 100px 124px;
-  }
-  .col-time,
-  .col-created { display: none; }
+  .manual-quizzes-page .list-head, .manual-quizzes-page .list-row { grid-template-columns: minmax(180px,1fr) 90px 120px 80px 76px 96px 112px; }
+  .manual-quizzes-page .col-time, .manual-quizzes-page .col-created { display: none; }
 }
-
 @media (max-width: 1050px) {
-  .list-head,
-  .list-row {
-    grid-template-columns: minmax(180px, 1fr) 90px 100px 124px;
-  }
-  .col-grade,
-  .col-subject,
-  .col-medium { display: none; }
-  .row-meta { display: block; }
+  .manual-quizzes-page .list-head, .manual-quizzes-page .list-row { grid-template-columns: minmax(0,1fr) 76px 96px 112px; }
+  .manual-quizzes-page .col-grade, .manual-quizzes-page .col-subject, .manual-quizzes-page .col-medium { display: none; }
+  .manual-quizzes-page .row-meta { display: block; }
 }
-
 @media (max-width: 700px) {
-  .list-head { display: none; }
-  .list-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-left: 14px;
-    padding-right: 10px;
-  }
-  .col-questions,
-  .col-status { display: none; }
-  .options-grid { grid-template-columns: 1fr; }
-  .detail-tiles { grid-template-columns: 1fr 1fr; }
-  .list-pagination { margin-left: 0; }
+  .manual-quizzes-page .list-head, .manual-quizzes-page .list-row .col-questions, .manual-quizzes-page .list-row .col-status { display: none; }
+  .manual-quizzes-page .list-row { grid-template-columns: minmax(0,1fr) auto; padding: 12px; }
+  .manual-quizzes-page .list-pagination { margin-left: 0; width: 100%; }
+  .mq-dialog .detail-tiles { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .mq-dialog .options-grid { grid-template-columns: minmax(0,1fr); }
+  .mq-dialog .quiz-question { padding: 14px; }
 }
+.mq-dialog .quiz-option--correct > .v-icon { color: var(--green) !important; }
 </style>

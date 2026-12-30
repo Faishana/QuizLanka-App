@@ -67,7 +67,6 @@
       class="panel-card filter-card mb-4"
     >
       <div class="filter-row">
-
         <!-- Examination Category -->
         <v-select
           v-model="filters.category"
@@ -240,7 +239,6 @@
           </template>
           <span>Refresh</span>
         </v-tooltip>
-
       </div>
     </v-card>
 
@@ -342,7 +340,6 @@
         </div>
 
         <div class="col-grade">
-
           <!-- Government Examinations -->
           <div
             v-if="isGovernmentPaper(paper)"
@@ -368,41 +365,12 @@
           <span v-else class="tag tag-cyan">
             {{ gradeLabel(paper) }}
           </span>
-
         </div>
 
         <div class="col-subject">
-          <div class="subject-chip-group">
-
-            <span class="tag tag-violet">
-              {{ subjectLabel(paper) }}
-            </span>
-
-            <span
-              v-if="isCommonGovernmentSubject(paper)"
-              class="common-subject-label"
-            >
-              <v-icon size="13">
-                mdi-link-variant
-              </v-icon>
-
-              Common subject
-            </span>
-
-            <div
-              v-if="paper.al_streams && paper.al_streams.length"
-              class="stream-chip-group"
-            >
-              <span
-                v-for="stream in paper.al_streams"
-                :key="stream"
-                class="tag tag-neutral stream-chip"
-              >
-                {{ getAlStreamName(stream) }}
-              </span>
-            </div>
-
-          </div>
+          <span class="tag tag-violet">
+            {{ subjectLabel(paper) }}
+          </span>
         </div>
 
         <div class="col-medium">
@@ -494,7 +462,6 @@
 
             <div class="dialog-meta">
               <template v-if="isGovernmentPaper(selectedPaper)">
-
                 <span class="tag tag-neutral">
                   Government Examination
                 </span>
@@ -513,7 +480,6 @@
                 >
                   Unassigned examination
                 </span>
-
               </template>
 
               <span v-else class="tag tag-cyan">
@@ -1996,7 +1962,6 @@ export default {
   font-weight: 600;
   line-height: 1.4;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }

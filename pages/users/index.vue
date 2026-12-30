@@ -1,553 +1,244 @@
 <template>
   <div class="users-page">
-    <!-- ============ PAGE HEADER ============ -->
-    <div class="page-head mb-6">
+    <header class="head">
       <div>
-        <div class="page-eyebrow">
-          USER MANAGEMENT
-        </div>
-
-        <h1 class="page-title">
-          Registered users
-        </h1>
-
-        <p class="page-subtitle">
-          Everyone who has signed up: school students and government exam candidates. Search, filter, and open a profile to see how they are doing.
-        </p>
+        <h1>Registered users</h1>
+        <p>School students and government exam candidates. Open a profile to see how they are doing.</p>
       </div>
-
-      <v-btn
-        outlined
-        class="ghost-btn"
-        :loading="loading"
-        @click="refreshPage"
-      >
-        <v-icon left size="18">
+      <v-btn outlined :loading="loading" @click="refreshPage">
+        <v-icon left small>
           mdi-refresh
-        </v-icon>
-        Refresh
+        </v-icon>Refresh
       </v-btn>
-    </div>
+    </header>
 
-    <v-alert
-      v-if="error"
-      type="error"
-      text
-      dense
-      class="mb-5"
-    >
-      <div class="d-flex align-center flex-wrap">
-        <span>{{ error }}</span>
-        <v-spacer />
-        <v-btn small text color="error" :disabled="loading" @click="refreshPage">
-          Try again
-        </v-btn>
-      </div>
+    <v-alert v-if="error" type="error" text dense>
+      {{ error }}
+      <v-btn small text color="error" :disabled="loading" @click="refreshPage">
+        Try again
+      </v-btn>
     </v-alert>
 
-    <!-- ============ STATISTICS ============ -->
-    <div class="stats-grid mb-5">
-      <div
+    <div class="stats">
+      <component
+        :is="tile.category !== undefined ? 'button' : 'div'"
         v-for="tile in statTiles"
         :key="tile.label"
-        class="stat-card"
-        :class="{
-          'stat-clickable': tile.category !== undefined,
-          'stat-active': tile.category !== undefined && filters.category === tile.category
-        }"
-        :role="tile.category !== undefined ? 'button' : null"
-        :tabindex="tile.category !== undefined ? 0 : null"
+        class="stat"
+        :class="{ active: tile.category !== undefined && filters.category === tile.category }"
+        :type="tile.category !== undefined ? 'button' : null"
         :aria-pressed="tile.category !== undefined ? String(filters.category === tile.category) : null"
         @click="selectCategory(tile.category)"
-        @keyup.enter="selectCategory(tile.category)"
       >
-        <div class="stat-top">
-          <div class="stat-icon" :class="tile.tone">
-            <v-icon size="19">
-              {{ tile.icon }}
-            </v-icon>
-          </div>
-
-          <v-icon v-if="tile.category !== undefined" size="15" class="stat-arrow">
-            mdi-arrow-top-right
-          </v-icon>
-        </div>
-
-        <div class="stat-value">
-          {{ formatNumber(tile.value) }}
-        </div>
-
-        <div class="stat-label">
-          {{ tile.label }}
-        </div>
-      </div>
+        <v-icon small :class="tile.tone">
+          {{ tile.icon }}
+        </v-icon>
+        <strong>{{ formatNumber(tile.value) }}</strong>
+        <span>{{ tile.label }}</span>
+      </component>
     </div>
 
-    <!-- ============ USERS TABLE ============ -->
-    <v-card flat class="panel-card">
-      <div class="card-head">
-        <div>
-          <div class="card-title">
-            All registered users
-          </div>
+    <v-card flat class="panel">
+      <v-tabs v-model="activeTab" background-color="transparent" show-arrows @change="changeCategory">
+        <v-tab>All users</v-tab>
+        <v-tab>School students</v-tab>
+        <v-tab>Government candidates</v-tab>
+      </v-tabs>
+      <v-divider />
 
-          <div class="card-subtitle">
-            {{ formatNumber(totalUsers) }} matching
-            {{ totalUsers === 1 ? 'record' : 'records' }}
-          </div>
-        </div>
+      <div class="filters">
+        <v-text-field
+          v-model="filters.search"
+          outlined
+          dense
+          clearable
+          hide-details
+          prepend-inner-icon="mdi-magnify"
+          label="Search name, email or phone"
+          @input="debouncedSearch"
+          @keyup.enter="applyFilters"
+        />
+        <v-select
+          v-model="filters.medium"
+          :items="mediums"
+          label="Medium"
+          outlined
+          dense
+          clearable
+          hide-details
+          @change="applyFilters"
+        />
+        <v-autocomplete
+          v-model="filters.district"
+          :items="districts"
+          label="District"
+          outlined
+          dense
+          clearable
+          hide-details
+          @change="applyFilters"
+        />
       </div>
 
-      <!-- CATEGORY TABS -->
-      <div class="px-4">
-        <v-tabs
-          v-model="activeTab"
-          background-color="transparent"
-          class="users-tabs"
-          show-arrows
-          @change="changeCategory"
-        >
-          <v-tab>All users</v-tab>
-          <v-tab>School students</v-tab>
-          <v-tab>Government candidates</v-tab>
-        </v-tabs>
+      <div class="result-bar" aria-live="polite">
+        <span>{{ formatNumber(totalUsers) }} matching {{ totalUsers === 1 ? 'user' : 'users' }}</span>
+        <v-chip v-if="filters.medium" small close @click:close="filters.medium = null; applyFilters()">
+          {{ filters.medium }}
+        </v-chip>
+        <v-chip v-if="filters.district" small close @click:close="filters.district = null; applyFilters()">
+          {{ filters.district }}
+        </v-chip>
+        <v-btn v-if="hasActiveFilters" small text color="primary" @click="resetFilters">
+          Clear filters
+        </v-btn>
       </div>
 
-      <v-divider class="divider" />
-
-      <!-- FILTERS -->
-      <v-card-text>
-        <v-row dense>
-          <v-col cols="12" md="5">
-            <v-text-field
-              v-model="filters.search"
-              outlined
-              dense
-              clearable
-              hide-details
-              class="field"
-              prepend-inner-icon="mdi-magnify"
-              placeholder="Search name, email or phone"
-              @input="debouncedSearch"
-              @keyup.enter="applyFilters"
-            />
-          </v-col>
-
-          <v-col cols="12" sm="6" md="3">
-            <v-select
-              v-model="filters.medium"
-              :items="mediums"
-              label="Medium"
-              outlined
-              dense
-              clearable
-              hide-details
-              class="field"
-              @change="applyFilters"
-            />
-          </v-col>
-
-          <v-col cols="12" sm="6" md="3">
-            <v-select
-              v-model="filters.district"
-              :items="districts"
-              label="District"
-              outlined
-              dense
-              clearable
-              hide-details
-              class="field"
-              @change="applyFilters"
-            />
-          </v-col>
-
-          <v-col cols="12" md="1">
-            <v-btn
-              outlined
-              block
-              height="40"
-              class="ghost-btn reset-btn"
-              title="Reset filters"
-              aria-label="Reset filters"
-              :disabled="!hasActiveFilters"
-              @click="resetFilters"
-            >
-              <v-icon size="20">
-                mdi-filter-remove-outline
-              </v-icon>
-            </v-btn>
-          </v-col>
-        </v-row>
-      </v-card-text>
-
-      <!-- DATA TABLE -->
       <v-data-table
         :headers="headers"
         :items="users"
         :loading="loading"
         :server-items-length="totalUsers"
         :options.sync="tableOptions"
-        :footer-props="{
-          'items-per-page-options': [10, 20, 50, 100],
-          'items-per-page-text': 'Users per page'
-        }"
+        :footer-props="{ 'items-per-page-options': [10, 20, 50, 100], 'items-per-page-text': 'Users per page' }"
         item-key="id"
-        class="users-table"
+        class="table"
         loading-text="Loading registered users…"
         @click:row="openRow"
       >
-        <!-- USER -->
         <template #[`item.name`]="{ item }">
-          <div class="user-cell">
-            <div class="user-avatar">
-              {{ getInitials(item.name) }}
-            </div>
-
+          <div class="user">
+            <span class="avatar">{{ getInitials(item.name) }}</span>
             <div>
-              <div class="user-name">
-                {{ item.name }}
-              </div>
-
-              <div class="user-meta">
-                {{ getContact(item) }}
-              </div>
+              <strong>{{ item.name }}</strong>
+              <small>{{ getContact(item) }}</small>
             </div>
           </div>
         </template>
-
-        <!-- CATEGORY -->
         <template #[`item.user_category`]="{ item }">
-          <span
-            class="category-pill"
-            :class="isStudent(item) ? 'pill-student' : 'pill-gov'"
-          >
-            {{ isStudent(item) ? 'Student' : 'Gov. candidate' }}
-          </span>
+          <span class="pill" :class="isStudent(item) ? 'violet' : 'cyan'">{{ isStudent(item) ? 'Student' : 'Gov. candidate' }}</span>
         </template>
-
-        <!-- GRADE OR EXAM -->
         <template #[`item.education`]="{ item }">
-          <div class="cell-main">
+          <div>
             {{ getEducation(item) }}
-          </div>
-
-          <div
-            v-if="isStudent(item) && item.al_stream"
-            class="user-meta"
-          >
-            {{ formatStream(item.al_stream) }}
+            <small v-if="isStudent(item) && item.al_stream">{{ formatStream(item.al_stream) }}</small>
           </div>
         </template>
-
-        <!-- MEDIUM -->
         <template #[`item.preferred_medium`]="{ item }">
-          <span
-            class="medium-pill"
-            :class="{ 'is-empty': !item.preferred_medium }"
-          >
-            {{ item.preferred_medium || 'Not provided' }}
-          </span>
+          {{ item.preferred_medium || '—' }}
         </template>
-
-        <!-- DISTRICT -->
         <template #[`item.district`]="{ item }">
-          <span class="cell-main">{{ item.district || '—' }}</span>
+          {{ item.district || '—' }}
         </template>
-
-        <!-- QUIZZES -->
         <template #[`item.quizzes`]="{ item }">
-          <span class="quiz-count">{{ getStat(item, 'completed_quizzes') }}</span>
+          {{ getStat(item, 'completed_quizzes') }}
         </template>
-
-        <!-- REGISTERED DATE -->
         <template #[`item.created_at`]="{ item }">
-          <div class="cell-main">
-            {{ formatDate(item.created_at) }}
-          </div>
+          {{ formatDate(item.created_at) }}
         </template>
-
-        <!-- ACTIONS -->
         <template #[`item.actions`]="{ item }">
-          <v-tooltip bottom>
-            <template #activator="{ on, attrs }">
-              <v-btn
-                icon
-                small
-                class="view-btn"
-                aria-label="View user details"
-                v-bind="attrs"
-                v-on="on"
-                @click.stop="viewUser(item.id)"
-              >
-                <v-icon size="21">
-                  mdi-eye-outline
-                </v-icon>
-              </v-btn>
-            </template>
-
-            <span>View user details</span>
-          </v-tooltip>
+          <v-btn
+            icon
+            small
+            color="primary"
+            :aria-label="'View ' + item.name"
+            title="View user details"
+            @click.stop="viewUser(item.id)"
+          >
+            <v-icon small>
+              mdi-eye-outline
+            </v-icon>
+          </v-btn>
         </template>
-
-        <!-- EMPTY -->
         <template #no-data>
-          <div class="empty-state">
-            <v-icon size="44" class="empty-icon">
+          <div class="empty">
+            <v-icon size="44">
               mdi-account-search-outline
             </v-icon>
-            <div class="empty-title">
-              {{ hasActiveFilters ? 'No users match these filters' : 'No registered users yet' }}
-            </div>
-            <div class="empty-text">
-              {{ hasActiveFilters ? 'Try a different search or clear the filters.' : 'Users will appear here once they sign up.' }}
-            </div>
-            <v-btn
-              v-if="hasActiveFilters"
-              small
-              text
-              class="link-btn mt-2"
-              @click="resetFilters"
-            >
-              Clear filters
-            </v-btn>
+            <strong>{{ hasActiveFilters ? 'No users match these filters' : 'No registered users yet' }}</strong>
+            <span>{{ hasActiveFilters ? 'Try a different search or clear the filters.' : 'Users appear here once they sign up.' }}</span>
           </div>
         </template>
       </v-data-table>
     </v-card>
 
-    <!-- ============ USER DETAILS DIALOG ============ -->
     <v-dialog
-      v-model="detailsDialog"
-      max-width="850"
+      :value="detailsDialog"
+      max-width="760"
       scrollable
-      overlay-opacity="0.75"
-      content-class="details-dialog-content"
+      :fullscreen="$vuetify.breakpoint.xsOnly"
+      @input="value => !value && closeDetails()"
     >
       <v-card class="details-card">
-        <div class="dialog-head">
-          <div>
-            <div class="dialog-title">
-              User details
-            </div>
-
-            <div class="dialog-subtitle">
-              Profile and learning performance
-            </div>
-          </div>
-
-          <v-btn icon class="dialog-close-btn" aria-label="Close" @click="closeDetails">
+        <v-card-title>
+          User details<v-spacer />
+          <v-btn icon aria-label="Close" @click="closeDetails">
             <v-icon>mdi-close</v-icon>
           </v-btn>
-        </div>
-
-        <div class="dialog-divider" />
-
-        <v-card-text class="pa-6 details-body">
-          <div v-if="loadingDetails" class="dialog-loading">
-            <v-progress-circular
-              indeterminate
-              :color="spinnerColor"
-              size="38"
-            />
-
-            <div class="mt-3">
-              Loading user details…
-            </div>
+        </v-card-title>
+        <v-divider />
+        <v-card-text class="pt-5">
+          <div v-if="loadingDetails" class="empty">
+            <v-progress-circular indeterminate :color="spinnerColor" />
+            <span>Loading user details…</span>
           </div>
-
-          <v-alert
-            v-else-if="detailsError"
-            type="error"
-            text
-          >
+          <v-alert v-else-if="detailsError" type="error" text>
             {{ detailsError }}
           </v-alert>
-
-          <div v-else-if="selectedUser">
-            <!-- PROFILE HEADER -->
-            <div class="profile-header">
-              <div class="profile-avatar">
-                {{ getInitials(selectedUser.name) }}
-              </div>
-
+          <template v-else-if="selectedUser">
+            <div class="user profile">
+              <span class="avatar">{{ getInitials(selectedUser.name) }}</span>
               <div>
-                <div class="profile-name">
-                  {{ selectedUser.name }}
-                </div>
-
-                <div class="dialog-meta">
-                  User ID #{{ selectedUser.id }}
-                </div>
-
-                <span
-                  class="dialog-pill mt-2"
-                  :class="isStudent(selectedUser) ? 'dialog-pill-student' : 'dialog-pill-gov'"
-                >
-                  {{ selectedUser.user_category }}
-                </span>
+                <strong>{{ selectedUser.name }}</strong>
+                <small>User #{{ selectedUser.id }}</small>
+                <span class="pill" :class="isStudent(selectedUser) ? 'violet' : 'cyan'">{{ selectedUser.user_category }}</span>
               </div>
             </div>
 
-            <!-- PERFORMANCE -->
-            <v-row dense class="my-5">
-              <v-col
-                v-for="tile in performanceTiles"
-                :key="tile.label"
-                cols="6"
-                md="3"
-              >
-                <div class="performance-tile">
-                  <v-icon size="20" class="performance-icon">
-                    {{ tile.icon }}
-                  </v-icon>
-
-                  <div class="performance-value">
-                    {{ tile.value }}
-                  </div>
-
-                  <div class="dialog-meta">
-                    {{ tile.label }}
-                  </div>
-                </div>
-              </v-col>
-            </v-row>
-
-            <!-- PERSONAL INFORMATION -->
-            <div class="section-title">
-              Personal information
+            <div class="performance">
+              <div v-for="tile in performanceTiles" :key="tile.label">
+                <v-icon small color="primary">
+                  {{ tile.icon }}
+                </v-icon>
+                <strong>{{ tile.value }}</strong>
+                <small>{{ tile.label }}</small>
+              </div>
             </div>
 
-            <v-row dense class="mb-5">
-              <v-col
-                v-for="field in personalFields"
-                :key="field.label"
-                cols="12"
-                sm="6"
-              >
-                <div class="info-field">
-                  <div class="info-label">
-                    {{ field.label }}
-                  </div>
-
-                  <div class="info-value">
-                    {{ field.value }}
-                  </div>
-                </div>
-              </v-col>
-            </v-row>
-
-            <!-- EDUCATION -->
-            <div class="section-title">
-              Education information
-            </div>
-
-            <v-row dense class="mb-5">
-              <v-col
-                v-for="field in educationFields"
-                :key="field.label"
-                cols="12"
-                sm="6"
-              >
-                <div class="info-field">
-                  <div class="info-label">
-                    {{ field.label }}
-                  </div>
-
-                  <div class="info-value">
-                    {{ field.value }}
-                  </div>
-                </div>
-              </v-col>
-            </v-row>
-
-            <!-- QUIZ PERFORMANCE -->
-            <div class="section-title">
-              Quiz performance
-            </div>
-
-            <v-row dense class="mb-5">
-              <v-col
-                v-for="field in quizFields"
-                :key="field.label"
-                cols="6"
-                md="4"
-              >
-                <div class="info-field">
-                  <div class="info-label">
-                    {{ field.label }}
-                  </div>
-
-                  <div class="info-value">
-                    {{ field.value }}
-                  </div>
-                </div>
-              </v-col>
-            </v-row>
-
-            <!-- SUBSCRIPTION -->
-            <div class="section-title">
-              Subscription information
-            </div>
-
-            <div
-              v-if="!selectedUser.subscription"
-              class="empty-subscription"
+            <section
+              v-for="group in [
+                { title: 'Personal information', fields: personalFields },
+                { title: 'Education', fields: educationFields },
+                { title: 'Quiz performance', fields: quizFields }
+              ]"
+              :key="group.title"
             >
-              <v-icon size="24" class="dialog-empty-icon">
-                mdi-credit-card-off-outline
-              </v-icon>
+              <h3>{{ group.title }}</h3>
+              <dl>
+                <div v-for="field in group.fields" :key="field.label">
+                  <dt>{{ field.label }}</dt>
+                  <dd>{{ field.value }}</dd>
+                </div>
+              </dl>
+            </section>
 
-              <div>
+            <section>
+              <h3>Subscription</h3>
+              <p v-if="!selectedUser.subscription">
                 No subscription found for this user.
-              </div>
-            </div>
-
-            <v-row v-else dense>
-              <v-col cols="12" sm="6">
-                <div class="info-field">
-                  <div class="info-label">
-                    Subscription status
-                  </div>
-
-                  <div class="info-value">
-                    <span
-                      class="dialog-pill"
-                      :class="subscriptionTone(selectedUser.subscription.status)"
-                    >
-                      {{ selectedUser.subscription.status || 'Unknown' }}
-                    </span>
-                  </div>
+              </p>
+              <dl v-else>
+                <div>
+                  <dt>Status</dt>
+                  <dd><span class="pill" :class="subscriptionTone(selectedUser.subscription.status)">{{ selectedUser.subscription.status || 'Unknown' }}</span></dd>
                 </div>
-              </v-col>
-
-              <v-col cols="12" sm="6">
-                <div class="info-field">
-                  <div class="info-label">
-                    Expiry date
-                  </div>
-
-                  <div class="info-value">
-                    {{ formatDate(selectedUser.subscription.expires_at) }}
-                  </div>
+                <div>
+                  <dt>Expiry date</dt>
+                  <dd>{{ formatDate(selectedUser.subscription.expires_at) }}</dd>
                 </div>
-              </v-col>
-            </v-row>
-          </div>
+              </dl>
+            </section>
+          </template>
         </v-card-text>
-
-        <div class="dialog-divider" />
-
-        <v-card-actions class="pa-4 dialog-footer">
-          <v-spacer />
-
-          <v-btn
-            depressed
-            class="dialog-close-action"
-            @click="closeDetails"
-          >
-            Close
-          </v-btn>
-        </v-card-actions>
       </v-card>
     </v-dialog>
   </div>
@@ -704,6 +395,12 @@ export default {
           icon: 'mdi-briefcase-outline',
           tone: 'tone-cyan',
           category: 'gov_exam'
+        },
+        {
+          label: 'Active subscriptions',
+          value: this.statistics.active_subscriptions,
+          icon: 'mdi-credit-card-check-outline',
+          tone: 'tone-emerald'
         },
         {
           label: 'New this month',
@@ -1303,882 +1000,61 @@ export default {
 </script>
 
 <style scoped>
-/* ========================================
-   THEME TOKENS
-======================================== */
-
-.users-page {
-  --ru-surface: #FFFFFF;
-  --ru-surface-solid: #FFFFFF;
-  --ru-border: rgba(15, 23, 42, 0.12);
-  --ru-text: #0F172A;
-  --ru-muted: #475569;
-  --ru-faint: #64748B;
-  --ru-accent: #0E7490;
-  --ru-accent-soft: rgba(14, 116, 144, 0.1);
-  --ru-hover: rgba(15, 23, 42, 0.04);
-  --ru-field: #FFFFFF;
-  --ru-th: #F1F5F9;
-
-  --ru-blue: #1D4ED8;   --ru-blue-bg: rgba(37, 99, 235, 0.1);
-  --ru-violet: #6D28D9; --ru-violet-bg: rgba(124, 58, 237, 0.1);
-  --ru-cyan: #0E7490;   --ru-cyan-bg: rgba(8, 145, 178, 0.1);
-  --ru-green: #047857;  --ru-green-bg: rgba(5, 150, 105, 0.1);
-  --ru-amber: #B45309;  --ru-amber-bg: rgba(217, 119, 6, 0.12);
-  --ru-pink: #BE185D;   --ru-pink-bg: rgba(219, 39, 119, 0.1);
-  --ru-red: #B91C1C;    --ru-red-bg: rgba(220, 38, 38, 0.1);
-}
-
-.theme--dark .users-page {
-  --ru-surface: rgba(17, 25, 45, 0.72);
-  --ru-surface-solid: #0F1729;
-  --ru-border: rgba(148, 163, 184, 0.16);
-  --ru-text: #F1F5F9;
-  --ru-muted: #94A3B8;
-  --ru-faint: #64748B;
-  --ru-accent: #22D3EE;
-  --ru-accent-soft: rgba(34, 211, 238, 0.12);
-  --ru-hover: rgba(255, 255, 255, 0.04);
-  --ru-field: rgba(255, 255, 255, 0.03);
-  --ru-th: rgba(148, 163, 184, 0.06);
-
-  --ru-blue: #60A5FA;   --ru-blue-bg: rgba(59, 130, 246, 0.14);
-  --ru-violet: #A78BFA; --ru-violet-bg: rgba(139, 92, 246, 0.16);
-  --ru-cyan: #22D3EE;   --ru-cyan-bg: rgba(34, 211, 238, 0.12);
-  --ru-green: #34D399;  --ru-green-bg: rgba(52, 211, 153, 0.14);
-  --ru-amber: #FBBF24;  --ru-amber-bg: rgba(245, 158, 11, 0.16);
-  --ru-pink: #F472B6;   --ru-pink-bg: rgba(236, 72, 153, 0.14);
-  --ru-red: #F87171;    --ru-red-bg: rgba(248, 113, 113, 0.14);
-}
-
-/* ========================================
-   HEADER
-======================================== */
-
-.page-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
-.page-eyebrow {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1.6px;
-  color: var(--ru-accent);
-  margin-bottom: 6px;
-}
-
-.page-title {
-  font-family: 'Sora', 'Poppins', sans-serif;
-  font-size: 26px;
-  font-weight: 700;
-  color: var(--ru-text);
-  margin: 0;
-}
-
-.page-subtitle {
-  color: var(--ru-muted);
-  font-size: 14px;
-  line-height: 1.5;
-  max-width: 640px;
-  margin: 6px 0 0;
-}
-
-.ghost-btn {
-  color: var(--ru-text) !important;
-  border-color: var(--ru-border) !important;
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 600;
-  border-radius: 9px;
-}
-
-.link-btn {
-  color: var(--ru-accent) !important;
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 600;
-}
-
-.v-btn:focus-visible {
-  outline: 2px solid var(--ru-accent);
-  outline-offset: 2px;
-}
-
-/* ========================================
-   STATISTICS - 6 IN ONE LINE
-======================================== */
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.stat-card {
-  padding: 13px 14px;
-  background: var(--ru-surface);
-  border: 1px solid var(--ru-border);
-  border-radius: 12px;
-  transition: border-color 0.15s ease, transform 0.15s ease;
-  min-width: 0;
-}
-
-.stat-clickable {
-  cursor: pointer;
-}
-
-.stat-clickable:hover,
-.stat-clickable:focus-visible {
-  border-color: var(--ru-accent);
-  transform: translateY(-2px);
-  outline: none;
-}
-
-.stat-active {
-  border-color: var(--ru-accent);
-  background: var(--ru-accent-soft);
-}
-
-.stat-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.stat-arrow {
-  color: var(--ru-faint) !important;
-}
-
-.stat-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--t-bg);
-  color: var(--t-fg);
-}
-
-.stat-icon .v-icon {
-  color: inherit !important;
-}
-
-.tone-blue   { --t-bg: var(--ru-blue-bg);   --t-fg: var(--ru-blue); }
-.tone-violet { --t-bg: var(--ru-violet-bg); --t-fg: var(--ru-violet); }
-.tone-cyan   { --t-bg: var(--ru-cyan-bg);   --t-fg: var(--ru-cyan); }
-.tone-green  { --t-bg: var(--ru-green-bg);  --t-fg: var(--ru-green); }
-.tone-amber  { --t-bg: var(--ru-amber-bg);  --t-fg: var(--ru-amber); }
-.tone-pink   { --t-bg: var(--ru-pink-bg);   --t-fg: var(--ru-pink); }
-
-.stat-value {
-  margin-top: 11px;
-  font-family: 'Sora', 'Poppins', sans-serif;
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.15;
-  color: var(--ru-text);
-  font-variant-numeric: tabular-nums;
-}
-
-.stat-label {
-  margin-top: 4px;
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--ru-muted);
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-/* ========================================
-   PANEL
-======================================== */
-
-.panel-card {
-  background: var(--ru-surface) !important;
-  border: 1px solid var(--ru-border);
-  border-radius: 14px !important;
-  overflow: hidden;
-}
-
-.card-head {
-  padding: 18px 20px 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.card-title {
-  font-family: 'Sora', 'Poppins', sans-serif;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ru-text);
-}
-
-.card-subtitle {
-  font-size: 13px;
-  color: var(--ru-muted);
-  margin-top: 3px;
-}
-
-.divider {
-  border-color: var(--ru-border) !important;
-}
-
-.users-tabs {
-  background: transparent !important;
-}
-
-.users-tabs ::v-deep .v-tabs-bar {
-  background: transparent !important;
-}
-
-.users-tabs ::v-deep .v-tab {
-  text-transform: none;
-  letter-spacing: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ru-muted) !important;
-}
-
-.users-tabs ::v-deep .v-tab--active {
-  color: var(--ru-accent) !important;
-}
-
-.users-tabs ::v-deep .v-tabs-slider {
-  background-color: var(--ru-accent) !important;
-}
-
-/* ========================================
-   FIELDS
-======================================== */
-
-.field ::v-deep .v-input__control .v-input__slot {
-  background: var(--ru-field) !important;
-  border-radius: 8px;
-}
-
-.field ::v-deep fieldset {
-  border-color: var(--ru-border) !important;
-}
-
-.field ::v-deep input,
-.field ::v-deep .v-select__selection {
-  color: var(--ru-text) !important;
-}
-
-.field ::v-deep .v-label,
-.field ::v-deep .v-icon {
-  color: var(--ru-faint) !important;
-}
-
-.field.v-input--is-focused ::v-deep fieldset {
-  border-color: var(--ru-accent) !important;
-}
-
-.reset-btn.v-btn--disabled {
-  opacity: 0.45;
-}
-
-/* ========================================
-   TABLE
-======================================== */
-
-.users-table {
-  background: transparent !important;
-}
-
-.users-table ::v-deep table {
-  background: transparent;
-}
-
-.users-table ::v-deep thead th {
-  background: var(--ru-th) !important;
-  color: var(--ru-muted) !important;
-  font-size: 12.5px !important;
-  font-weight: 600 !important;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--ru-border) !important;
-}
-
-.users-table ::v-deep thead th .v-icon {
-  color: var(--ru-muted) !important;
-}
-
-.users-table ::v-deep tbody td {
-  height: 68px;
-  color: var(--ru-text) !important;
-  border-bottom: 1px solid var(--ru-border) !important;
-}
-
-.users-table ::v-deep tbody tr {
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.users-table ::v-deep tbody tr:hover {
-  background: var(--ru-hover) !important;
-}
-
-.users-table ::v-deep .v-data-footer {
-  color: var(--ru-muted) !important;
-  border-top: 1px solid var(--ru-border) !important;
-}
-
-.users-table ::v-deep .v-data-footer .v-icon,
-.users-table ::v-deep .v-data-footer .v-select__selection {
-  color: var(--ru-muted) !important;
-}
-
-.user-cell {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 200px;
-  padding: 10px 0;
-}
-
-.user-avatar {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--ru-accent-soft);
-  color: var(--ru-accent);
-  font-weight: 700;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  font-size: 13px;
-}
-
-.user-name {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ru-text);
-}
-
-.user-meta {
-  font-size: 12px;
-  color: var(--ru-muted);
-  margin-top: 2px;
-  overflow-wrap: anywhere;
-}
-
-.cell-main {
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--ru-text);
-}
-
-.category-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 11px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  background: var(--t-bg);
-  color: var(--t-fg);
-}
-
-.pill-student { --t-bg: var(--ru-violet-bg); --t-fg: var(--ru-violet); }
-.pill-gov     { --t-bg: var(--ru-cyan-bg);   --t-fg: var(--ru-cyan); }
-
-.medium-pill {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ru-text);
-}
-
-.medium-pill.is-empty {
-  color: var(--ru-faint);
-}
-
-.quiz-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 30px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: var(--ru-accent-soft);
-  color: var(--ru-accent);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.view-btn {
-  color: var(--ru-accent) !important;
-}
-
-.view-btn:hover {
-  background: var(--ru-accent-soft);
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 44px 16px;
-  text-align: center;
-}
-
-.empty-icon {
-  color: var(--ru-faint) !important;
-}
-
-.empty-title {
-  color: var(--ru-text);
-  font-weight: 600;
-  font-size: 16px;
-  margin-top: 10px;
-}
-
-.empty-text {
-  color: var(--ru-muted);
-  font-size: 13.5px;
-  margin-top: 4px;
-}
-
-/* ========================================
-   DETAILS DIALOG - THEME AWARE (LIGHT + DARK)
-   Dialog is teleported to v-app root, so we
-   cannot depend on .users-page variables.
-======================================== */
-
-::v-deep .details-dialog-content {
-  border-radius: 16px !important;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35) !important;
-  overflow: hidden !important;
-}
-
-::v-deep .details-dialog-content .details-card {
-  background: #FFFFFF !important;
-  color: #0F172A !important;
-  border: 1px solid rgba(15, 23, 42, 0.12) !important;
-  border-radius: 16px !important;
-  overflow: hidden !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .details-card,
-body.theme--dark ::v-deep .details-dialog-content .details-card,
-.v-application.theme--dark ::v-deep .details-dialog-content .details-card {
-  background: #0F1729 !important;
-  color: #F1F5F9 !important;
-  border: 1px solid rgba(148, 163, 184, 0.22) !important;
-}
-
-/* Header */
-::v-deep .details-dialog-content .dialog-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18px 24px;
-  background: #FFFFFF !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-head,
-body.theme--dark ::v-deep .details-dialog-content .dialog-head,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-head {
-  background: #0F1729 !important;
-}
-
-::v-deep .details-dialog-content .dialog-title {
-  font-family: 'Sora', 'Poppins', sans-serif;
-  font-size: 16px;
-  font-weight: 600;
-  color: #0F172A !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-title,
-body.theme--dark ::v-deep .details-dialog-content .dialog-title,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-title {
-  color: #F1F5F9 !important;
-}
-
-::v-deep .details-dialog-content .dialog-subtitle {
-  font-size: 13px;
-  color: #475569 !important;
-  margin-top: 3px;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-subtitle,
-body.theme--dark ::v-deep .details-dialog-content .dialog-subtitle,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-subtitle {
-  color: #94A3B8 !important;
-}
-
-::v-deep .details-dialog-content .dialog-close-btn {
-  color: #475569 !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-close-btn,
-body.theme--dark ::v-deep .details-dialog-content .dialog-close-btn,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-close-btn {
-  color: #94A3B8 !important;
-}
-
-::v-deep .details-dialog-content .dialog-divider {
-  height: 1px;
-  background: rgba(15, 23, 42, 0.12) !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-divider,
-body.theme--dark ::v-deep .details-dialog-content .dialog-divider,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-divider {
-  background: rgba(148, 163, 184, 0.18) !important;
-}
-
-/* Body */
-::v-deep .details-dialog-content .details-body {
-  background: #FFFFFF !important;
-  color: #0F172A !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .details-body,
-body.theme--dark ::v-deep .details-dialog-content .details-body,
-.v-application.theme--dark ::v-deep .details-dialog-content .details-body {
-  background: #0F1729 !important;
-  color: #F1F5F9 !important;
-}
-
-::v-deep .details-dialog-content .dialog-loading {
-  padding: 60px 20px;
-  text-align: center;
-  color: #475569 !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-loading,
-body.theme--dark ::v-deep .details-dialog-content .dialog-loading,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-loading {
-  color: #94A3B8 !important;
-}
-
-/* Profile */
-::v-deep .details-dialog-content .profile-header {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
-::v-deep .details-dialog-content .profile-avatar {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
-  font-size: 26px;
-  font-weight: 700;
-  background: rgba(14, 116, 144, 0.1) !important;
-  color: #0E7490 !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .profile-avatar,
-body.theme--dark ::v-deep .details-dialog-content .profile-avatar,
-.v-application.theme--dark ::v-deep .details-dialog-content .profile-avatar {
-  background: rgba(34, 211, 238, 0.14) !important;
-  color: #22D3EE !important;
-}
-
-::v-deep .details-dialog-content .profile-name {
-  font-family: 'Sora', 'Poppins', sans-serif;
-  font-size: 22px;
-  font-weight: 700;
-  color: #0F172A !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .profile-name,
-body.theme--dark ::v-deep .details-dialog-content .profile-name,
-.v-application.theme--dark ::v-deep .details-dialog-content .profile-name {
-  color: #F1F5F9 !important;
-}
-
-::v-deep .details-dialog-content .dialog-meta {
-  font-size: 12px;
-  color: #475569 !important;
-  margin-top: 2px;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-meta,
-body.theme--dark ::v-deep .details-dialog-content .dialog-meta,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-meta {
-  color: #94A3B8 !important;
-}
-
-/* Performance tiles */
-::v-deep .details-dialog-content .performance-tile {
-  height: 100%;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: #F8FAFC !important;
-  border: 1px solid rgba(15, 23, 42, 0.1) !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .performance-tile,
-body.theme--dark ::v-deep .details-dialog-content .performance-tile,
-.v-application.theme--dark ::v-deep .details-dialog-content .performance-tile {
-  background: #131C33 !important;
-  border: 1px solid rgba(148, 163, 184, 0.18) !important;
-}
-
-::v-deep .details-dialog-content .performance-icon {
-  color: #0E7490 !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .performance-icon,
-body.theme--dark ::v-deep .details-dialog-content .performance-icon,
-.v-application.theme--dark ::v-deep .details-dialog-content .performance-icon {
-  color: #22D3EE !important;
-}
-
-::v-deep .details-dialog-content .performance-value {
-  font-family: 'Sora', 'Poppins', sans-serif;
-  font-size: 22px;
-  font-weight: 700;
-  margin-top: 8px;
-  color: #0F172A !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .performance-value,
-body.theme--dark ::v-deep .details-dialog-content .performance-value,
-.v-application.theme--dark ::v-deep .details-dialog-content .performance-value {
-  color: #F1F5F9 !important;
-}
-
-/* Section titles */
-::v-deep .details-dialog-content .section-title {
-  font-size: 14px;
-  font-weight: 700;
-  margin-bottom: 12px;
-  color: #0F172A !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .section-title,
-body.theme--dark ::v-deep .details-dialog-content .section-title,
-.v-application.theme--dark ::v-deep .details-dialog-content .section-title {
-  color: #F1F5F9 !important;
-}
-
-/* Info fields */
-::v-deep .details-dialog-content .info-field {
-  height: 100%;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: #F8FAFC !important;
-  border: 1px solid rgba(15, 23, 42, 0.1) !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .info-field,
-body.theme--dark ::v-deep .details-dialog-content .info-field,
-.v-application.theme--dark ::v-deep .details-dialog-content .info-field {
-  background: #131C33 !important;
-  border: 1px solid rgba(148, 163, 184, 0.18) !important;
-}
-
-::v-deep .details-dialog-content .info-label {
-  font-size: 12px;
-  color: #475569 !important;
-  margin-bottom: 4px;
-}
-
-.theme--dark ::v-deep .details-dialog-content .info-label,
-body.theme--dark ::v-deep .details-dialog-content .info-label,
-.v-application.theme--dark ::v-deep .details-dialog-content .info-label {
-  color: #94A3B8 !important;
-}
-
-::v-deep .details-dialog-content .info-value {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #0F172A !important;
-  overflow-wrap: anywhere;
-}
-
-.theme--dark ::v-deep .details-dialog-content .info-value,
-body.theme--dark ::v-deep .details-dialog-content .info-value,
-.v-application.theme--dark ::v-deep .details-dialog-content .info-value {
-  color: #F1F5F9 !important;
-}
-
-/* Empty subscription */
-::v-deep .details-dialog-content .empty-subscription {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 18px;
-  border-radius: 10px;
-  font-size: 13.5px;
-  background: #F8FAFC !important;
-  border: 1px dashed rgba(15, 23, 42, 0.15) !important;
-  color: #475569 !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .empty-subscription,
-body.theme--dark ::v-deep .details-dialog-content .empty-subscription,
-.v-application.theme--dark ::v-deep .details-dialog-content .empty-subscription {
-  background: #131C33 !important;
-  border: 1px dashed rgba(148, 163, 184, 0.22) !important;
-  color: #94A3B8 !important;
-}
-
-::v-deep .details-dialog-content .dialog-empty-icon {
-  color: #64748B !important;
-}
-
-/* Dialog pills */
-::v-deep .details-dialog-content .dialog-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 11px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-::v-deep .details-dialog-content .dialog-pill-student {
-  background: rgba(124, 58, 237, 0.1) !important;
-  color: #6D28D9 !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-pill-student,
-body.theme--dark ::v-deep .details-dialog-content .dialog-pill-student,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-pill-student {
-  background: rgba(139, 92, 246, 0.18) !important;
-  color: #A78BFA !important;
-}
-
-::v-deep .details-dialog-content .dialog-pill-gov {
-  background: rgba(8, 145, 178, 0.1) !important;
-  color: #0E7490 !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-pill-gov,
-body.theme--dark ::v-deep .details-dialog-content .dialog-pill-gov,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-pill-gov {
-  background: rgba(34, 211, 238, 0.14) !important;
-  color: #22D3EE !important;
-}
-
-::v-deep .details-dialog-content .dialog-pill-green {
-  background: rgba(5, 150, 105, 0.1) !important;
-  color: #047857 !important;
-  text-transform: capitalize;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-pill-green,
-body.theme--dark ::v-deep .details-dialog-content .dialog-pill-green,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-pill-green {
-  background: rgba(52, 211, 153, 0.16) !important;
-  color: #34D399 !important;
-}
-
-::v-deep .details-dialog-content .dialog-pill-red {
-  background: rgba(220, 38, 38, 0.1) !important;
-  color: #B91C1C !important;
-  text-transform: capitalize;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-pill-red,
-body.theme--dark ::v-deep .details-dialog-content .dialog-pill-red,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-pill-red {
-  background: rgba(248, 113, 113, 0.16) !important;
-  color: #F87171 !important;
-}
-
-::v-deep .details-dialog-content .dialog-pill-neutral {
-  background: rgba(15, 23, 42, 0.06) !important;
-  color: #475569 !important;
-  text-transform: capitalize;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-pill-neutral,
-body.theme--dark ::v-deep .details-dialog-content .dialog-pill-neutral,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-pill-neutral {
-  background: rgba(255, 255, 255, 0.08) !important;
-  color: #94A3B8 !important;
-}
-
-/* Footer */
-::v-deep .details-dialog-content .dialog-footer {
-  background: #F8FAFC !important;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-footer,
-body.theme--dark ::v-deep .details-dialog-content .dialog-footer,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-footer {
-  background: #0F1729 !important;
-}
-
-::v-deep .details-dialog-content .dialog-close-action {
-  background: #0E7490 !important;
-  color: #FFFFFF !important;
-  font-weight: 700;
-  text-transform: none;
-  letter-spacing: 0;
-  border-radius: 9px;
-}
-
-.theme--dark ::v-deep .details-dialog-content .dialog-close-action,
-body.theme--dark ::v-deep .details-dialog-content .dialog-close-action,
-.v-application.theme--dark ::v-deep .details-dialog-content .dialog-close-action {
-  background: #22D3EE !important;
-  color: #0B1120 !important;
-}
-
-/* ========================================
-   RESPONSIVE
-======================================== */
-
-@media (max-width: 1280px) {
-  .stats-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 768px) {
-  .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 600px) {
-  .page-title {
-    font-size: 22px;
-  }
-
-  ::v-deep .details-dialog-content .profile-name {
-    font-size: 18px;
-  }
-
-  ::v-deep .details-dialog-content .profile-avatar {
-    width: 60px;
-    height: 60px;
-    font-size: 20px;
-  }
-
-  .stat-value {
-    font-size: 20px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .stat-card,
-  .users-table ::v-deep tbody tr {
-    transition: none;
-  }
-
-  .stat-clickable:hover {
-    transform: none;
-  }
+.users-page, .details-card {
+  --surface: #fff; --soft: #f3f6fa; --line: #dce3ec; --ink: #142033; --dim: #566579;
+  --accent: #0e7490; --violet: #6d28d9; --green: #047857; --red: #b91c1c;
+}
+.theme--dark .users-page, .theme--dark .details-card {
+  --surface: #151e30; --soft: #1e293e; --line: #303c55; --ink: #eef2f8; --dim: #a1aec4;
+  --accent: #22d3ee; --violet: #b9a2ff; --green: #4ade9f; --red: #ff8b8b;
+}
+.users-page { color: var(--ink); max-width: 1440px; margin: 0 auto; }
+.head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
+h1 { font-size: 28px; line-height: 1.2; }
+.head p { color: var(--dim); margin: 6px 0 0; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 20px; }
+.stat { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--ink); }
+button.stat:hover, button.stat:focus-visible, .stat.active { border-color: var(--accent); }
+.stat.active { box-shadow: inset 0 -3px var(--accent); }
+.stat strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.stat span, small { color: var(--dim); font-size: 12px; }
+.stat .v-icon { color: var(--accent); }
+
+.panel, .details-card { background: var(--surface) !important; color: var(--ink) !important; }
+.panel { border: 1px solid var(--line); border-radius: 14px !important; overflow: hidden; }
+.filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; padding: 16px 16px 8px; }
+.result-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 40px; padding: 0 16px 8px; font-size: 13px; color: var(--dim); }
+.table { background: transparent !important; color: var(--ink) !important; }
+.table ::v-deep th { background: var(--soft); color: var(--dim) !important; white-space: nowrap; }
+.table ::v-deep tbody tr { cursor: pointer; }
+.table ::v-deep tbody tr:hover { background: var(--soft) !important; }
+
+.user { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.user strong, .user small, .table small { display: block; overflow-wrap: anywhere; }
+.avatar { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--soft); color: var(--accent); font-weight: 700; }
+.profile .avatar { width: 64px; height: 64px; font-size: 22px; }
+.profile strong { font-size: 20px; }
+.pill { display: inline-block; padding: 3px 10px; border: 1px solid currentColor; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; text-transform: capitalize; }
+.violet { color: var(--violet); }
+.cyan { color: var(--accent); }
+.dialog-pill-green { color: var(--green); }
+.dialog-pill-red { color: var(--red); }
+.dialog-pill-neutral { color: var(--dim); }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 16px; }
+
+.performance { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 20px 0; }
+.performance > div { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; border-radius: 10px; background: var(--soft); }
+.performance strong { font-size: 22px; }
+h3 { font-size: 15px; margin: 20px 0 4px; }
+dl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+dl > div { padding: 10px 0; border-bottom: 1px solid var(--line); }
+dt { font-size: 12px; color: var(--dim); }
+dd { font-weight: 600; overflow-wrap: anywhere; }
+
+@media (max-width: 700px) {
+  .filters, dl { grid-template-columns: 1fr; }
+  .performance { grid-template-columns: 1fr 1fr; }
+  h1 { font-size: 23px; }
 }
 </style>
