@@ -406,18 +406,35 @@
           <div class="question-text">
             {{ rowData(row).question_text || (rowData(row).question_image ? 'Image-only question' : 'No question text') }}
           </div>
-          <v-btn
+
+          <!-- ============ ACTUAL QUESTION IMAGE ============ -->
+          <div
             v-if="rowData(row).question_image"
-            small
-            outlined
-            class="mb-3"
-            color="primary"
-            @click="openImage(row, null)"
+            class="question-image-section"
           >
-            <v-icon left small>
-              mdi-image-outline
-            </v-icon> View question image
-          </v-btn>
+            <zip-inline-image
+              :batch-id="batch.id"
+              :question-number="storedQuestionNumber(row)"
+              :path="rowData(row).question_image"
+              :completed="batch.status === 'completed'"
+              :alt="'Question ' + row.question_number + ' image'"
+            />
+
+            <v-btn
+              x-small
+              text
+              color="primary"
+              @click="openImage(row, null)"
+            >
+              <v-icon left small>
+                mdi-magnify-plus-outline
+              </v-icon>
+
+              Enlarge image
+            </v-btn>
+          </div>
+
+          <!-- ============ OPTION GRID ============ -->
           <div class="option-grid">
             <div
               v-for="key in optionKeys"
@@ -427,22 +444,54 @@
                 correct: rowAcceptedAnswers(row).includes(key)
               }"
             >
-              <span class="option-key">{{ key }}</span>
+              <span class="option-key">
+                {{ key }}
+              </span>
+
               <div class="option-content">
-                <span>
-                  {{
-                    optionText(row, key) ||
-                      (optionPath(row, key)
-                        ? 'Image-only option'
-                        : '—')
-                  }}
+                <!-- Option text -->
+                <span v-if="optionText(row, key)">
+                  {{ optionText(row, key) }}
                 </span>
-                <v-btn v-if="optionPath(row, key)" x-small text color="primary" @click="openImage(row, key)">
+
+                <!-- Actual option image -->
+                <zip-inline-image
+                  v-if="optionPath(row, key)"
+                  :batch-id="batch.id"
+                  :question-number="storedQuestionNumber(row)"
+                  :option-key="key"
+                  :path="optionPath(row, key)"
+                  :completed="batch.status === 'completed'"
+                  :alt="'Question ' + row.question_number + ' option ' + key"
+                />
+
+                <!-- Empty option fallback -->
+                <span
+                  v-if="
+                    !optionText(row, key) &&
+                    !optionPath(row, key)
+                  "
+                >
+                  —
+                </span>
+
+                <!-- Enlarge option image -->
+                <v-btn
+                  v-if="optionPath(row, key)"
+                  x-small
+                  text
+                  color="primary"
+                  @click="openImage(row, key)"
+                >
                   <v-icon left x-small>
-                    mdi-image-outline
-                  </v-icon> View image
+                    mdi-magnify-plus-outline
+                  </v-icon>
+
+                  Enlarge
                 </v-btn>
               </div>
+
+              <!-- Accepted answer indicator -->
               <v-icon
                 v-if="rowAcceptedAnswers(row).includes(key)"
                 small
@@ -452,6 +501,7 @@
               </v-icon>
             </div>
           </div>
+
           <div class="question-meta">
             <span>
               Primary answer:
@@ -820,8 +870,172 @@ const getAl = (grade) => {
 }
 const getGov = grade => Number(grade.id) === 10 || ['gov', 'government'].includes(String(grade.category || '').toLowerCase())
 
+/*
+|--------------------------------------------------------------------------
+| Local Inline Image Component
+| (Embedded — no separate file required)
+|--------------------------------------------------------------------------
+*/
+const ZipInlineImage = {
+  name: 'ZipInlineImage',
+
+  props: {
+    batchId: { type: [Number, String], required: true },
+    questionNumber: { type: Number, required: true },
+    optionKey: { type: String, default: null },
+    path: { type: String, required: true },
+    completed: { type: Boolean, default: false },
+    alt: { type: String, default: 'Question image' }
+  },
+
+  data () {
+    return {
+      loading: false,
+      error: false,
+      imageUrl: '',
+      objectUrl: '',
+      requestId: 0,
+      disposed: false
+    }
+  },
+
+  computed: {
+    requestKey () {
+      return JSON.stringify([
+        this.batchId,
+        this.questionNumber,
+        this.optionKey,
+        this.path,
+        this.completed
+      ])
+    }
+  },
+
+  watch: {
+    requestKey () { this.loadImage() }
+  },
+
+  mounted () { this.loadImage() },
+
+  beforeDestroy () {
+    this.disposed = true
+    this.requestId++
+    this.releaseImage()
+  },
+
+  methods: {
+    releaseImage () {
+      if (this.objectUrl) { URL.revokeObjectURL(this.objectUrl) }
+      this.objectUrl = ''
+      this.imageUrl = ''
+    },
+
+    onImageError () {
+      this.error = true
+      this.releaseImage()
+    },
+
+    async loadImage () {
+      if (this.disposed || !this.path || !this.batchId) { return }
+
+      const requestId = ++this.requestId
+      this.releaseImage()
+      this.loading = true
+      this.error = false
+
+      const endpoint = BASE + '/' + encodeURIComponent(this.batchId)
+
+      try {
+        if (this.completed) {
+          const params = { question_number: this.questionNumber }
+          if (this.optionKey) { params.option_key = this.optionKey }
+
+          const response = await this.$axios.$get(
+            endpoint + '/stored-image',
+            { params }
+          )
+
+          if (this.disposed || requestId !== this.requestId) { return }
+
+          this.imageUrl = response.image_url || ''
+          if (!this.imageUrl) { throw new Error('Image URL unavailable.') }
+        } else {
+          const blob = await this.$axios.$get(
+            endpoint + '/image-preview',
+            { params: { path: this.path }, responseType: 'blob' }
+          )
+
+          if (this.disposed || requestId !== this.requestId) { return }
+
+          this.objectUrl = URL.createObjectURL(blob)
+          this.imageUrl = this.objectUrl
+        }
+      } catch (error) {
+        if (!this.disposed && requestId === this.requestId) {
+          this.error = true
+          this.releaseImage()
+        }
+      } finally {
+        if (!this.disposed && requestId === this.requestId) {
+          this.loading = false
+        }
+      }
+    }
+  },
+
+  render (h) {
+    const children = []
+
+    if (this.loading) {
+      children.push(
+        h('div', { class: 'image-loading' }, [
+          h('v-progress-circular', {
+            props: { indeterminate: true, color: 'primary', size: 26 }
+          }),
+          h('span', 'Loading image...')
+        ])
+      )
+    } else if (this.error) {
+      children.push(
+        h('div', { class: 'image-error' }, [
+          h('v-icon', { props: { color: 'error', small: true } }, 'mdi-image-off-outline'),
+          h('span', 'Unable to load image'),
+          h('v-btn', {
+            props: { xSmall: true, text: true, color: 'primary' },
+            on: { click: this.loadImage }
+          }, 'Retry')
+        ])
+      )
+    } else if (this.imageUrl) {
+      children.push(
+        h('img', {
+          class: 'actual-image',
+          attrs: { src: this.imageUrl, alt: this.alt, loading: 'lazy' },
+          on: { error: this.onImageError }
+        })
+      )
+    }
+
+    return h(
+      'div',
+      {
+        class: [
+          'zip-inline-image',
+          this.optionKey ? 'option-image' : ''
+        ]
+      },
+      children
+    )
+  }
+}
+
 export default {
   middleware: 'auth',
+
+  components: {
+    ZipInlineImage
+  },
+
   data () {
     return {
       batch: null,
@@ -1082,6 +1296,25 @@ export default {
     next()
   },
   methods: {
+    /*
+    |--------------------------------------------------------------------------
+    | Stored question number — sequential index for completed imports
+    |--------------------------------------------------------------------------
+    */
+    storedQuestionNumber (row) {
+      const ordered = this.rows
+        .slice()
+        .sort(
+          (a, b) =>
+            Number(a.question_number) -
+            Number(b.question_number)
+        )
+
+      return ordered.findIndex(
+        item => item.row_number === row.row_number
+      ) + 1
+    },
+
     extractRows (response) {
       let result = response
       for (let i = 0; i < 5; i++) {
@@ -1227,11 +1460,6 @@ export default {
     optionText (row, key) { return strings((this.rowData(row).options || {})[key]) },
     optionPath (row, key) { return (this.rowData(row).option_images || {})[key] || null },
 
-    /*
-    |--------------------------------------------------------------------------
-    | Resolve accepted answers
-    |--------------------------------------------------------------------------
-    */
     getAcceptedAnswers (data) {
       if (!data || typeof data !== 'object') {
         return []
@@ -1251,20 +1479,10 @@ export default {
       )
     },
 
-    /*
-    |--------------------------------------------------------------------------
-    | Resolve row accepted answers
-    |--------------------------------------------------------------------------
-    */
     rowAcceptedAnswers (row) {
       return this.getAcceptedAnswers(this.rowData(row))
     },
 
-    /*
-    |--------------------------------------------------------------------------
-    | Validate accepted answers
-    |--------------------------------------------------------------------------
-    */
     validAcceptedAnswers (data) {
       if (!data || !this.optionKeys.includes(data.correct_answer)) {
         return false
@@ -1280,11 +1498,6 @@ export default {
         answers.includes(data.correct_answer)
     },
 
-    /*
-    |--------------------------------------------------------------------------
-    | Handle primary answer change
-    |--------------------------------------------------------------------------
-    */
     onPrimaryAnswerChange (key) {
       if (!this.editForm || !this.optionKeys.includes(key)) {
         return
@@ -1312,11 +1525,6 @@ export default {
       )
     },
 
-    /*
-    |--------------------------------------------------------------------------
-    | Toggle accepted answer
-    |--------------------------------------------------------------------------
-    */
     toggleAcceptedAnswer (key, checked) {
       if (!this.editForm || !this.optionKeys.includes(key)) {
         return
@@ -1349,11 +1557,6 @@ export default {
       )
     },
 
-    /*
-    |--------------------------------------------------------------------------
-    | Select all accepted answers
-    |--------------------------------------------------------------------------
-    */
     selectAllAcceptedAnswers () {
       if (!this.editForm) {
         return
@@ -1362,11 +1565,6 @@ export default {
       this.$set(this.editForm, 'accepted_answers', [...this.optionKeys])
     },
 
-    /*
-    |--------------------------------------------------------------------------
-    | Reset accepted answers
-    |--------------------------------------------------------------------------
-    */
     resetAcceptedAnswers () {
       if (!this.editForm) {
         return
@@ -1838,11 +2036,15 @@ export default {
 .question-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .number-pill{border-radius:8px;background:var(--tint);padding:4px 10px;font-weight:700}
 .question-text{font-size:16px;font-weight:600;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 0}
-.option-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* ---- Question image section ---- */
+.question-image-section{max-width:760px;margin:12px 0 18px}
+
+.option-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
 .option{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
 .option.correct{border-color:var(--ok);background:var(--ok-bg)}
 .option-key{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--soft);font-size:12px;font-weight:700;flex:none}
-.option-content{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.option-content{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
 .question-meta{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--dim);margin-top:12px}
 .explanation,.scan-result{background:var(--soft);border-radius:10px;padding:12px;font-size:13px;line-height:1.6}
 .explanation{margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -1864,6 +2066,58 @@ export default {
   .workflow-step{font-size:11px}
   .option-grid,.readiness-grid,.review-filters{grid-template-columns:1fr}
   .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .question-image-section{max-width:100%}
 }
 @media(prefers-reduced-motion:reduce){.dropzone{transition:none}}
+</style>
+
+<!-- =========================================
+     NON-SCOPED STYLES for ZipInlineImage
+     (render()-created DOM needs non-scoped CSS)
+========================================= -->
+<style>
+.zip-inline-image {
+  width: 100%;
+  margin: 12px 0;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.zip-inline-image .actual-image {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  margin: 0 auto;
+}
+
+.zip-inline-image.option-image {
+  margin: 8px 0;
+}
+
+.zip-inline-image.option-image .actual-image {
+  max-height: 240px;
+}
+
+.zip-inline-image .image-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100px;
+  gap: 10px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.zip-inline-image .image-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px;
+  font-size: 12px;
+}
 </style>

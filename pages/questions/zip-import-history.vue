@@ -137,8 +137,11 @@
                 <v-chip small dark :color="statusColor(row.status)">
                   {{ prettyStatus(row.status) }}
                 </v-chip>
-                <div v-if="row.status === 'completed'" class="muted mt-1">
-                  Saved as draft
+                <div
+                  v-if="row.status === 'completed' && row.manual_quiz"
+                  class="muted mt-1"
+                >
+                  {{ row.manual_quiz.is_active ? 'Active quiz' : 'Inactive quiz' }}
                 </div>
               </td>
               <td class="date-col">
